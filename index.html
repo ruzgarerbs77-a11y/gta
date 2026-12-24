@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>İstanbul Gölgesi</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="intro" class="overlay">
+  <h1>İSTANBUL GÖLGESİ</h1>
+  <p class="sub">Karanlık bir sabah. Gözlerini açıyorsun.</p>
+  <button id="startBtn" class="btn wide">BAŞLAT</button>
+  <label class="row">Kalite
+    <select id="quality">
+      <option value="low">Düşük</option>
+      <option value="mid" selected>Orta</option>
+      <option value="high">Yüksek</option>
+    </select>
+  </label>
+</div>
+<div id="fade"></div>
+
+<div id="hurt"></div>
+<div id="hud" class="hidden">
+  <div id="crosshair"></div>
+  <div id="hitmark"></div>
+  <div id="topbar"><span id="fps">FPS --</span><span id="hp">HP 100</span><span id="ammo">SİLAH YOK</span></div>
+  <div id="msg"></div>
+  <div id="joyZone"><div id="joyKnob"></div></div>
+  <div id="btns">
+    <button class="btn" data-act="fire">ATEŞ</button>
+    <button class="btn" data-act="ads">NİŞAN</button>
+    <button class="btn" data-act="draw">ÇEK / KILIF</button>
+    <button class="btn" data-act="reload">ŞARJÖR</button>
+    <button class="btn" data-act="use">ETKİLEŞİM</button>
+    <button class="btn" data-act="crouch">EĞİL</button>
+    <button class="btn" data-act="jump">ZIPLA</button>
+  </div>
+</div>
+
+<div id="keypad" class="overlay hidden">
+  <p class="sub">KASA · 4 HANE</p>
+  <div id="kpDisplay"></div>
+  <div id="kpGrid"></div>
+  <button id="kpClose" class="btn">KAPAT</button>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
