@@ -4,65 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>MT-25 Şehir Sürüşü</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-        body { overflow: hidden; background: #111; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; touch-action: none; }
-        #canvas-container { width: 100vw; height: 100vh; display: block; }
-
-        /* Yükleme Ekranı */
-        #loading {
-            position: fixed; inset: 0; background: #0f172a;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            z-index: 100; transition: opacity 0.4s ease;
-        }
-        .spinner {
-            width: 44px; height: 44px; border: 4px solid rgba(255,255,255,0.15);
-            border-top-color: #38bdf8; border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 14px;
-        }
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        /* Üst HUD (Hız + FOV) */
-        #hud-top {
-            position: fixed; top: 14px; left: 14px; right: 14px;
-            display: flex; justify-content: space-between; align-items: flex-start;
-            pointer-events: none; z-index: 10;
-        }
-        .panel {
-            background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(8px);
-            border: 1px solid rgba(255,255,255,0.14); border-radius: 12px;
-            padding: 10px 14px; pointer-events: auto;
-        }
-        #speed-box { font-size: 24px; font-weight: 800; color: #38bdf8; line-height: 1; }
-        #speed-box span { font-size: 12px; color: #94a3b8; font-weight: 600; margin-left: 3px; }
-        #fov-box { display: flex; flex-direction: column; gap: 6px; min-width: 170px; font-size: 13px; }
-        #fov-box label { display: flex; justify-content: space-between; color: #e2e8f0; }
-        input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
-
-        /* Mobil Kontroller */
-        #touch-controls {
-            position: fixed; bottom: 18px; left: 18px; right: 18px;
-            display: flex; justify-content: space-between; align-items: flex-end;
-            pointer-events: none; z-index: 10;
-        }
-        .ctrl-group { display: flex; gap: 10px; pointer-events: auto; }
-        .btn {
-            width: 58px; height: 58px; border-radius: 14px;
-            background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255,255,255,0.22);
-            color: #fff; font-weight: 700; font-size: 15px;
-            display: flex; align-items: center; justify-content: center;
-            backdrop-filter: blur(6px); active: scale(0.95);
-        }
-        .btn:active, .btn.active { background: rgba(56, 189, 248, 0.55); border-color: #38bdf8; }
-        .btn-wheelie { width: 84px; background: rgba(249, 115, 22, 0.35); border-color: rgba(249, 115, 22, 0.7); }
-        .btn-wheelie:active, .btn-wheelie.active { background: rgba(249, 115, 22, 0.8); }
-
-        #help-hint {
-            position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
-            font-size: 11px; color: rgba(255,255,255,0.65); pointer-events: none;
-            text-shadow: 0 1px 3px #000; white-space: nowrap;
-        }
-        @media (max-width: 640px) { #help-hint { display: none; } }
-    </style>
+    <link rel="stylesheet" href="style.css">
     <script type="importmap">
         {
             "imports": {
@@ -74,316 +16,37 @@
 </head>
 <body>
 
-<div id="loading">
-    <div class="spinner"></div>
-    <div id="loading-text">Harita ve MT-25 yükleniyor...</div>
-</div>
-
-<div id="hud-top">
-    <div class="panel">
-        <div id="speed-box">0<span>KM/H</span></div>
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loading-text">Harita ve MT-25 yükleniyor...</div>
     </div>
-    <div class="panel" id="fov-box">
-        <label><span>FOV (Görüş Açısı)</span><strong id="fov-val">75°</strong></label>
-        <input type="range" id="fov-slider" min="45" max="115" value="75">
+
+    <div id="hud-top">
+        <div class="panel">
+            <div id="speed-box">0<span>KM/H</span></div>
+        </div>
+        <div class="panel" id="fov-box">
+            <label><span>FOV (Görüş Açısı)</span><strong id="fov-val">75°</strong></label>
+            <input type="range" id="fov-slider" min="45" max="115" value="75">
+        </div>
     </div>
-</div>
 
-<div id="touch-controls">
-    <div class="ctrl-group">
-        <div class="btn" id="btn-left">◀</div>
-        <div class="btn" id="btn-right">▶</div>
+    <div id="touch-controls">
+        <div class="ctrl-group">
+            <div class="btn" id="btn-left">◀</div>
+            <div class="btn" id="btn-right">▶</div>
+        </div>
+        <div class="ctrl-group">
+            <div class="btn btn-wheelie" id="btn-wheelie">TEK TEKER</div>
+            <div class="btn" id="btn-brake">FREN</div>
+            <div class="btn" id="btn-gas">GAZ</div>
+        </div>
     </div>
-    <div class="ctrl-group">
-        <div class="btn btn-wheelie" id="btn-wheelie">TEK TEKER</div>
-        <div class="btn" id="btn-brake">FREN</div>
-        <div class="btn" id="btn-gas">GAZ</div>
-    </div>
-</div>
 
-<div id="help-hint">W/S: Gaz/Fren • A/D: Dönüş • Shift / Space: Tek Teker • R: Sıfırla</div>
+    <div id="help-hint">W/S: Gaz/Fren • A/D: Dönüş • Shift / Space: Tek Teker • R: Sıfırla</div>
 
-<div id="canvas-container"></div>
+    <div id="canvas-container"></div>
 
-<script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-
-    // --- SAHNE VE KAMERA ---
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.FogExp2(0x87ceeb, 0.0022);
-
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-    document.getElementById('canvas-container').appendChild(renderer.domElement);
-
-    // --- IŞIKLAR ---
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444455, 1.1);
-    scene.add(hemiLight);
-
-    const dirLight = new THREE.DirectionalLight(0xfff5e4, 1.8);
-    dirLight.position.set(80, 140, 60);
-    dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(2048, 2048);
-    dirLight.shadow.camera.near = 10;
-    dirLight.shadow.camera.far = 400;
-    const d = 120;
-    dirLight.shadow.camera.left = -d;
-    dirLight.shadow.camera.right = d;
-    dirLight.shadow.camera.top = d;
-    dirLight.shadow.camera.bottom = -d;
-    scene.add(dirLight);
-
-    // --- FOV AYARI ---
-    const fovSlider = document.getElementById('fov-slider');
-    const fovVal = document.getElementById('fov-val');
-    fovSlider.addEventListener('input', (e) => {
-        const v = Number(e.target.value);
-        camera.fov = v;
-        camera.updateProjectionMatrix();
-        fovVal.textContent = v + '°';
-    });
-
-    // --- MOTOR HİYERARŞİSİ ---
-    // bikeRoot: Dünya konumu ve sağ/sol dönüş (Y ekseni)
-    // bikeTiltGroup: Yatma (Z) ve Tek teker (X) açısı
-    const bikeRoot = new THREE.Group();
-    const bikeTiltGroup = new THREE.Group();
-    bikeRoot.add(bikeTiltGroup);
-    scene.add(bikeRoot);
-
-    const loader = new GLTFLoader();
-    const loadingEl = document.getElementById('loading');
-    const loadingText = document.getElementById('loading-text');
-
-    let cityMeshes = [];
-    let bikeLoaded = false;
-    let cityLoaded = false;
-
-    const raycaster = new THREE.Raycaster();
-    const downVec = new THREE.Vector3(0, -1, 0);
-
-    function checkReady() {
-        if (bikeLoaded && cityLoaded) {
-            placeBikeOnGround(0, 0);
-            loadingEl.style.opacity = '0';
-            setTimeout(() => loadingEl.style.display = 'none', 400);
-        }
-    }
-
-    // --- ŞEHİR YÜKLEME (city1.glb) ---
-    loader.load('./city1.glb', (gltf) => {
-        const city = gltf.scene;
-        city.traverse((child) => {
-            if (child.isMesh) {
-                child.receiveShadow = true;
-                cityMeshes.push(child);
-            }
-        });
-        scene.add(city);
-        cityLoaded = true;
-        checkReady();
-    }, (xhr) => {
-        if (xhr.total) loadingText.textContent = `Şehir yükleniyor... %${Math.round(xhr.loaded / xhr.total * 100)}`;
-    }, (err) => {
-        console.error('city1.glb yüklenemedi:', err);
-        loadingText.textContent = 'Hata: city1.glb bulunamadı! Aynı klasörde olduğundan emin ol.';
-    });
-
-    // --- MOTOR YÜKLEME (mt25.glb) ---
-    loader.load('./mt25.glb', (gltf) => {
-        const model = gltf.scene;
-
-        // Modeli otomatik boyutlandır (şehre uygun ~2.1 metre uzunluk) ve tabanını yere sıfırla
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const targetLength = 2.1;
-        const scale = maxDim > 0 ? targetLength / maxDim : 1;
-        model.scale.setScalar(scale);
-
-        // Tekrar sınır kutusu hesapla ve pivotu arka teker hizasına/tabana yaklaştır
-        const scaledBox = new THREE.Box3().setFromObject(model);
-        const center = new THREE.Vector3();
-        scaledBox.getCenter(center);
-
-        model.position.x -= center.x;
-        model.position.z -= center.z;
-        model.position.y -= scaledBox.min.y;
-
-        // NOT: Eğer motor ters gidiyorsa aşağıdaki Math.PI değerini 0 yapabilirsin
-        model.rotation.y = Math.PI;
-
-        model.traverse((child) => {
-            if (child.isMesh) {
-                child.castShadow = true;
-                child.receiveShadow = true;
-            }
-        });
-
-        bikeTiltGroup.add(model);
-        bikeLoaded = true;
-        checkReady();
-    }, undefined, (err) => {
-        console.error('mt25.glb yüklenemedi:', err);
-        loadingText.textContent = 'Hata: mt25.glb bulunamadı! Aynı klasörde olduğundan emin ol.';
-    });
-
-    function placeBikeOnGround(x, z) {
-        raycaster.set(new THREE.Vector3(x, 120, z), downVec);
-        const hits = raycaster.intersectObjects(cityMeshes, true);
-        const groundY = hits.length > 0 ? hits[0].point.y : 0;
-        bikeRoot.position.set(x, groundY, z);
-    }
-
-    // --- KONTROLLER (KLAVYE + DOKUNMATİK) ---
-    const keys = { gas: false, brake: false, left: false, right: false, wheelie: false };
-
-    window.addEventListener('keydown', (e) => {
-        const k = e.key.toLowerCase();
-        if (k === 'w' || e.key === 'ArrowUp') keys.gas = true;
-        if (k === 's' || e.key === 'ArrowDown') keys.brake = true;
-        if (k === 'a' || e.key === 'ArrowLeft') keys.left = true;
-        if (k === 'd' || e.key === 'ArrowRight') keys.right = true;
-        if (k === 'shift' || e.code === 'Space') keys.wheelie = true;
-        if (k === 'r') {
-            speed = 0;
-            wheelieAngle = 0;
-            leanAngle = 0;
-            bikeRoot.rotation.set(0, 0, 0);
-            placeBikeOnGround(0, 0);
-        }
-    });
-
-    window.addEventListener('keyup', (e) => {
-        const k = e.key.toLowerCase();
-        if (k === 'w' || e.key === 'ArrowUp') keys.gas = false;
-        if (k === 's' || e.key === 'ArrowDown') keys.brake = false;
-        if (k === 'a' || e.key === 'ArrowLeft') keys.left = false;
-        if (k === 'd' || e.key === 'ArrowRight') keys.right = false;
-        if (k === 'shift' || e.code === 'Space') keys.wheelie = false;
-    });
-
-    function bindTouch(id, keyName) {
-        const el = document.getElementById(id);
-        const on = (e) => { e.preventDefault(); keys[keyName] = true; el.classList.add('active'); };
-        const off = (e) => { e.preventDefault(); keys[keyName] = false; el.classList.remove('active'); };
-        el.addEventListener('touchstart', on, { passive: false });
-        el.addEventListener('touchend', off, { passive: false });
-        el.addEventListener('mousedown', on);
-        el.addEventListener('mouseup', off);
-        el.addEventListener('mouseleave', off);
-    }
-    bindTouch('btn-gas', 'gas');
-    bindTouch('btn-brake', 'brake');
-    bindTouch('btn-left', 'left');
-    bindTouch('btn-right', 'right');
-    bindTouch('btn-wheelie', 'wheelie');
-
-    // --- FİZİK & DÖNGÜ ---
-    let speed = 0; // m/s
-    const maxSpeed = 48; // ~172 km/h
-    const maxReverse = -8;
-    let wheelieAngle = 0;
-    let leanAngle = 0;
-    let verticalVel = 0;
-
-    const speedBox = document.getElementById('speed-box');
-    const clock = new THREE.Clock();
-
-    function animate() {
-        requestAnimationFrame(animate);
-        const dt = Math.min(clock.getDelta(), 0.05);
-
-        // Hızlanma / Fren
-        if (keys.gas) {
-            speed += 22 * dt;
-        } else if (keys.brake) {
-            if (speed > 0.5) speed -= 32 * dt;
-            else speed -= 10 * dt;
-        } else {
-            speed *= Math.pow(0.28, dt);
-        }
-        speed = Math.max(maxReverse, Math.min(maxSpeed, speed));
-        if (Math.abs(speed) < 0.05 && !keys.gas && !keys.brake) speed = 0;
-
-        // Yönlendirme (Dönüş + Yatma)
-        const speedFactor = Math.min(Math.abs(speed) / 8, 1);
-        const turnDir = speed >= 0 ? 1 : -1;
-        let steer = 0;
-        if (keys.left) steer = 1;
-        if (keys.right) steer = -1;
-
-        bikeRoot.rotation.y += steer * 1.9 * speedFactor * dt * turnDir;
-
-        const targetLean = -steer * 0.42 * speedFactor;
-        leanAngle += (targetLean - leanAngle) * Math.min(10 * dt, 1);
-
-        // Tek Teker (Wheelie) Mekaniği
-        const canWheelie = keys.wheelie && speed > 2;
-        const targetWheelie = canWheelie ? -0.68 : 0; // Önü kaldır (radyan)
-        const wheelieSpeed = canWheelie ? 4.5 : 6.0;
-        wheelieAngle += (targetWheelie - wheelieAngle) * Math.min(wheelieSpeed * dt, 1);
-
-        bikeTiltGroup.rotation.x = wheelieAngle;
-        bikeTiltGroup.rotation.z = leanAngle;
-
-        // İlerleme (İleri yön -Z ekseni)
-        const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), bikeRoot.rotation.y);
-        bikeRoot.position.addScaledVector(forward, speed * dt);
-
-        // Zemin Takibi (Raycast ile şehrin yollarına/yokuşlarına tam oturma)
-        if (cityMeshes.length > 0) {
-            const origin = new THREE.Vector3(bikeRoot.position.x, bikeRoot.position.y + 4, bikeRoot.position.z);
-            raycaster.set(origin, downVec);
-            const hits = raycaster.intersectObjects(cityMeshes, true);
-            if (hits.length > 0) {
-                const targetY = hits[0].point.y;
-                const diff = targetY - bikeRoot.position.y;
-                if (diff > -0.6 && diff < 2.5) {
-                    bikeRoot.position.y += diff * Math.min(18 * dt, 1);
-                    verticalVel = 0;
-                } else if (diff <= -0.6) {
-                    verticalVel -= 22 * dt;
-                    bikeRoot.position.y += verticalVel * dt;
-                    if (bikeRoot.position.y < targetY) {
-                        bikeRoot.position.y = targetY;
-                        verticalVel = 0;
-                    }
-                }
-            }
-        }
-
-        // Kamera Takibi
-        const camOffset = new THREE.Vector3(0, 2.35, 5.2).applyAxisAngle(new THREE.Vector3(0, 1, 0), bikeRoot.rotation.y);
-        const targetCamPos = bikeRoot.position.clone().add(camOffset);
-        camera.position.lerp(targetCamPos, Math.min(10 * dt, 1));
-
-        const lookTarget = bikeRoot.position.clone().add(new THREE.Vector3(0, 1.15, 0));
-        camera.lookAt(lookTarget);
-
-        // Hız göstergesi
-        speedBox.innerHTML = `${Math.abs(Math.round(speed * 3.6))}<span>KM/H</span>`;
-
-        renderer.render(scene, camera);
-    }
-
-    window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-    });
-
-    animate();
-</script>
+    <script type="module" src="script.js"></script>
 </body>
 </html>
