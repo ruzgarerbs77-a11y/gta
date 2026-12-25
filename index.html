@@ -1,52 +1,106 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>MT-25 Şehir Sürüşü</title>
-    <link rel="stylesheet" href="style.css">
-    <script type="importmap">
-        {
-            "imports": {
-                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-            }
-        }
-    </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Yamaha MT-25 FPS Rider</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com",
+        "three/addons/": "https://unpkg.com"
+      }
+    }
+  </script>
 </head>
 <body>
+  <!-- Dikey Ekran Uyarısı -->
+  <div id="rotate-warning">
+    <div class="rotate-box">
+      <div class="phone-icon">📱</div>
+      <h2>Telefonu Yan Çevirin</h2>
+      <p>En iyi MT-25 sürüş deneyimi için yatay mod gereklidir.</p>
+    </div>
+  </div>
 
-    <div id="loading">
-        <div class="spinner"></div>
-        <div id="loading-text">Harita ve MT-25 yükleniyor...</div>
+  <!-- Yükleme ve Başlangıç Ekranı -->
+  <div id="start-screen">
+    <div class="start-card">
+      <h1>YAMAHA <span>MT-25</span></h1>
+      <p class="subtitle">FPS TRACK EDITION</p>
+      <div class="progress-wrap">
+        <div id="progress-bar"></div>
+      </div>
+      <p id="loading-text">Modeller yükleniyor... %0</p>
+      <button id="start-btn" disabled>SÜRÜŞE BAŞLA</button>
+    </div>
+  </div>
+
+  <!-- Üst Menü ve Skor -->
+  <div id="top-bar">
+    <div class="stat-pill">TEK TEKER: <span id="wheelie-score">0</span></div>
+    <div class="top-actions">
+      <button id="gear-mode-btn" class="mini-btn">VİTES: OTO</button>
+      <button id="night-btn" class="mini-btn">🌙 GECE</button>
+      <button id="reset-btn" class="mini-btn">↺ SIFIRLA</button>
+    </div>
+  </div>
+
+  <!-- Kask Vizörü & Hız Efekti -->
+  <div id="visor-overlay"></div>
+  <div id="wheelie-alert">DİKKAT! ÇOK YATTIN</div>
+
+  <!-- Dijital LCD Gösterge Paneli (HUD) -->
+  <div id="hud">
+    <div class="rpm-container">
+      <div id="rpm-bar"></div>
+      <div id="shift-light">SHIFT</div>
+    </div>
+    <div class="hud-main">
+      <div class="gear-box">
+        <span class="label">GEAR</span>
+        <span id="gear-val">1</span>
+      </div>
+      <div class="speed-box">
+        <span id="speed-val">0</span>
+        <span class="unit">KM/H</span>
+      </div>
+      <div class="status-box">
+        <span id="rpm-val">1500</span>
+        <span class="unit">RPM</span>
+        <span id="clutch-badge">DEBRİYAJ</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobil Dokunmatik Kontroller -->
+  <div id="controls">
+    <!-- Sol Taraf: Yön & Vites -->
+    <div class="left-pad">
+      <div class="gear-controls">
+        <button id="btn-gear-up" class="ctrl-btn small-btn">VİTES +</button>
+        <button id="btn-gear-down" class="ctrl-btn small-btn">VİTES -</button>
+      </div>
+      <div class="steer-controls">
+        <button id="btn-left" class="ctrl-btn steer-btn">◀</button>
+        <button id="btn-right" class="ctrl-btn steer-btn">▶</button>
+      </div>
     </div>
 
-    <div id="hud-top">
-        <div class="panel">
-            <div id="speed-box">0<span>KM/H</span></div>
-        </div>
-        <div class="panel" id="fov-box">
-            <label><span>FOV (Görüş Açısı)</span><strong id="fov-val">75°</strong></label>
-            <input type="range" id="fov-slider" min="45" max="115" value="75">
-        </div>
+    <!-- Sağ Taraf: Tek Teker, Debriyaj, Fren, Gaz -->
+    <div class="right-pad">
+      <div class="action-controls">
+        <button id="btn-wheelie" class="ctrl-btn action-btn wheelie">TEK TEKER</button>
+        <button id="btn-clutch" class="ctrl-btn action-btn clutch">DEBRİYAJ</button>
+      </div>
+      <div class="pedal-controls">
+        <button id="btn-brake" class="ctrl-btn pedal-btn brake">FREN</button>
+        <button id="btn-gas" class="ctrl-btn pedal-btn gas">GAZ</button>
+      </div>
     </div>
+  </div>
 
-    <div id="touch-controls">
-        <div class="ctrl-group">
-            <div class="btn" id="btn-left">◀</div>
-            <div class="btn" id="btn-right">▶</div>
-        </div>
-        <div class="ctrl-group">
-            <div class="btn btn-wheelie" id="btn-wheelie">TEK TEKER</div>
-            <div class="btn" id="btn-brake">FREN</div>
-            <div class="btn" id="btn-gas">GAZ</div>
-        </div>
-    </div>
-
-    <div id="help-hint">W/S: Gaz/Fren • A/D: Dönüş • Shift / Space: Tek Teker • R: Sıfırla</div>
-
-    <div id="canvas-container"></div>
-
-    <script type="module" src="script.js"></script>
+  <script type="module" src="./game.js"></script>
 </body>
 </html>
