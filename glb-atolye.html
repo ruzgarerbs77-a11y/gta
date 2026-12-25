@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GLB Atölyesi</title>
+<style>
+:root{--bg:#e8edf2;--card:#fff;--ink:#17222d;--acc:#c2410c;--line:#c5d0da;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10171e;--card:#19232d;--ink:#e5edf4;--acc:#fb8c4a;--line:#324250;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:760px;padding:12px 12px calc(20px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+h1{font-size:22px;margin:4px 0 10px}
+canvas{display:block;width:100%;height:45vh;background:var(--card);border-radius:12px;touch-action:none}
+section{background:var(--card);border-radius:12px;padding:12px;margin-top:10px}
+h2{font-size:16px;margin:0 0 8px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px;max-width:100%}
+input[type=number]{width:80px}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--card);width:100%;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.row .grow{flex:1;min-width:120px}
+</style>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<h1>GLB Atölyesi</h1>
+<canvas id="view"></canvas>
+<p id="status" role="status">Bir GLB dosyası seç.</p>
+
+<section>
+  <h2>Dosya</h2>
+  <input type="file" id="file" accept=".glb">
+  <div class="row"><input id="name" class="grow" placeholder="Yeni dosya adı"><span>.glb</span></div>
+</section>
+
+<section>
+  <h2>Animasyonlar</h2>
+  <div class="row"><select id="clips" class="grow"></select><button id="play">Oynat</button><button id="stop">Durdur</button></div>
+  <div class="row"><input id="clipName" class="grow" placeholder="Animasyon adı"><button id="rename">Adı değiştir</button><button id="remove">Sil</button></div>
+  <label>Başka GLB'den animasyon al <input type="file" id="import" accept=".glb"></label>
+</section>
+
+<section>
+  <h2>Yeni animasyon</h2>
+  <div class="row"><select id="part" class="grow"></select></div>
+  <div class="row">
+    <select id="type"><option value="spin">Sürekli dönme</option><option value="swing">Sallanma / kapı</option><option value="move">Git gel</option><option value="pulse">Büyü küçül</option></select>
+    <select id="axis"><option>x</option><option>y</option><option>z</option></select>
+  </div>
+  <div class="row">
+    <label>Süre (sn) <input type="number" id="dur" value="1" min="0.1" step="0.1"></label>
+    <label>Miktar <input type="number" id="amount" value="45" step="0.1"></label>
+  </div>
+  <small>Miktar: sallanmada derece, git gelde model birimi, büyümede oran (0.2 gibi).</small>
+  <div class="row"><button id="add">Animasyon ekle</button></div>
+</section>
+
+<section>
+  <h2>Küçült ve kaydet</h2>
+  <div class="row">
+    <label>En büyük doku <select id="tex"><option value="0">Aynı kalsın</option><option value="2048">2048</option><option value="1024" selected>1024</option><option value="512">512</option></select></label>
+  </div>
+  <div class="row"><label><input type="checkbox" id="jpg" checked> Saydam olmayan renk dokularını JPEG yap</label></div>
+  <div class="row"><label><input type="checkbox" id="opt" checked> Gereksiz animasyon karelerini temizle</label></div>
+  <button id="save" class="main">Tüm animasyonlarla GLB kaydet</button>
+</section>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+
+const $ = id => document.getElementById(id);
+const say = t => $('status').textContent = t;
+const mb = n => (n / 1048576).toFixed(2) + ' MB';
+
+// ---------- Sahne ----------
+const renderer = new THREE.WebGLRenderer({canvas: $('view'), antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+const controls = new OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2));
+const sun = new THREE.DirectionalLight(0xffffff, 2);
+sun.position.set(3, 5, 4);
+scene.add(sun);
+
+const loader = new GLTFLoader()
+  .setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))
+  .setMeshoptDecoder(MeshoptDecoder);
+
+let model = null, mixer = null, clips = [], originalSize = 0;
+const clock = new THREE.Clock();
+
+renderer.setAnimationLoop(() => {
+  const c = renderer.domElement, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.floor(w * renderer.getPixelRatio()) || c.height !== Math.floor(h * renderer.getPixelRatio())) {
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  mixer?.update(clock.getDelta());
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+// ---------- Yardımcılar ----------
+const readGLB = async file => loader.parseAsync(await file.arrayBuffer(), '');
+
+function frameCamera(obj) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3()).length() || 1;
+  camera.near = size / 100;
+  camera.far = size * 100;
+  camera.position.copy(center).add(new THREE.Vector3(size * .7, size * .5, size));
+  camera.updateProjectionMatrix();
+  controls.target.copy(center);
+}
+
+function refreshClips(selected = 0) {
+  $('clips').replaceChildren(...clips.map((c, i) => new Option(`${c.name} (${c.duration.toFixed(1)} sn)`, i)));
+  if (clips.length) $('clips').value = Math.min(selected, clips.length - 1);
+  $('clipName').value = clips[$('clips').value]?.name ?? '';
+}
+
+function uniqueName(name) {
+  let n = name, i = 2;
+  while (clips.some(c => c.name === n)) n = `${name}_${i++}`;
+  return n;
+}
+
+const current = () => clips[$('clips').value];
+const stopAll = () => mixer?.stopAllAction(); // modeli ilk pozuna döndürür
+
+function play() {
+  if (!current()) return;
+  stopAll();
+  mixer.clipAction(current()).play();
+}
+
+// ---------- Dosya yükleme ----------
+$('file').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  say('Yükleniyor...');
+  try {
+    const gltf = await readGLB(file);
+    stopAll();
+    if (model) scene.remove(model);
+    model = gltf.scene;
+    clips = gltf.animations;
+    originalSize = file.size;
+    scene.add(model);
+    mixer = new THREE.AnimationMixer(model);
+    frameCamera(model);
+
+    const parts = [];
+    model.traverse(o => { if (o !== model && o.name) parts.push(new Option(o.name, o.uuid)); });
+    $('part').replaceChildren(...parts);
+    $('name').value = file.name.replace(/\.glb$/i, '');
+    refreshClips();
+    say(`Yüklendi: ${mb(file.size)}, ${clips.length} animasyon.`);
+  } catch (err) {
+    say('Model açılamadı: ' + err.message);
+  }
+};
+
+// ---------- Animasyon işlemleri ----------
+$('play').onclick = play;
+$('stop').onclick = stopAll;
+$('clips').onchange = () => { $('clipName').value = current()?.name ?? ''; play(); };
+
+$('rename').onclick = () => {
+  const c = current(), name = $('clipName').value.trim();
+  if (!c || !name || name === c.name) return;
+  c.name = uniqueName(name);
+  refreshClips($('clips').value);
+};
+
+$('remove').onclick = () => {
+  const c = current();
+  if (!c) return;
+  stopAll();
+  mixer.uncacheClip(c);
+  clips = clips.filter(x => x !== c);
+  refreshClips();
+};
+
+$('import').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file || !model) return say('Önce ana modeli yükle.');
+  try {
+    let added = 0;
+    for (const clip of (await readGLB(file)).animations) {
+      // Sadece bu modelde karşılığı olan parçaların izleri alınır
+      const tracks = clip.tracks.filter(t => model.getObjectByName(THREE.PropertyBinding.parseTrackName(t.name).nodeName));
+      if (!tracks.length) continue;
+      clips.push(new THREE.AnimationClip(uniqueName(clip.name), -1, tracks));
+      added++;
+    }
+    refreshClips(clips.length - 1);
+    say(added ? `${added} animasyon alındı.` : 'Parça adları eşleşen animasyon bulunamadı.');
+  } catch (err) {
+    say('Animasyon alınamadı: ' + err.message);
+  }
+};
+
+$('add').onclick = () => {
+  const obj = model?.getObjectByProperty('uuid', $('part').value);
+  if (!obj) return say('Önce model yükle ve parça seç.');
+  stopAll();
+
+  const type = $('type').value, axis = $('axis').value;
+  const dur = Math.max(0.1, Number($('dur').value) || 1);
+  const amount = Number($('amount').value) || 0;
+  const unit = new THREE.Vector3(+(axis === 'x'), +(axis === 'y'), +(axis === 'z'));
+  const times = [], values = [], steps = 16;
+
+  for (let i = 0; i <= steps; i++) {
+    const p = i / steps, wave = Math.sin(p * Math.PI * 2);
+    times.push(p * dur);
+    if (type === 'spin' || type === 'swing') {
+      const angle = type === 'spin' ? p * Math.PI * 2 : wave * THREE.MathUtils.degToRad(amount);
+      const q = obj.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(unit, angle));
+      values.push(...q.toArray());
+    } else if (type === 'move') {
+      values.push(...obj.position.clone().addScaledVector(unit, wave * amount).toArray());
+    } else {
+      values.push(...obj.scale.clone().multiplyScalar(1 + wave * amount).toArray());
+    }
+  }
+
+  const [Track, prop] = type === 'move' ? [THREE.VectorKeyframeTrack, 'position']
+    : type === 'pulse' ? [THREE.VectorKeyframeTrack, 'scale']
+    : [THREE.QuaternionKeyframeTrack, 'quaternion'];
+
+  clips.push(new THREE.AnimationClip(uniqueName(`${obj.name}_${type}`), dur, [new Track(`${obj.uuid}.${prop}`, times, values)]));
+  refreshClips(clips.length - 1);
+  play();
+  say('Animasyon eklendi.');
+};
+
+// ---------- Küçült ve kaydet ----------
+$('save').onclick = async () => {
+  if (!model) return say('Önce model yükle.');
+  $('save').disabled = true;
+  say('Kaydediliyor...');
+  stopAll();
+
+  const changed = [];
+  if ($('jpg').checked) model.traverse(o => {
+    for (const m of [o.material].flat()) {
+      if (!m?.map || m.transparent || m.alphaTest > 0 || changed.some(([t]) => t === m.map)) continue;
+      changed.push([m.map, m.map.userData.mimeType]);
+      m.map.userData.mimeType = 'image/jpeg';
+    }
+  });
+
+  try {
+    const animations = clips.map(c => $('opt').checked ? c.clone().optimize() : c);
+    const options = {binary: true, animations, onlyVisible: false};
+    if (+$('tex').value) options.maxTextureSize = +$('tex').value;
+    const data = await new GLTFExporter().parseAsync(model.children, options);
+
+    const name = ($('name').value.trim() || 'model').replace(/\.glb$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], {type: 'model/gltf-binary'}));
+    a.download = name + '.glb';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    say(`${name}.glb hazır: ${mb(originalSize)} → ${mb(data.byteLength)}, ${animations.length} animasyon.`);
+  } catch (err) {
+    say('Kaydedilemedi: ' + err.message);
+  } finally {
+    for (const [t, type] of changed) t.userData.mimeType = type;
+    $('save').disabled = false;
+  }
+};
+</script>
+</body>
+</html>
