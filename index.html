@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>Türkiye Sürüş</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div id="speed"></div>
+    <div id="hint"></div>
+  </div>
+  <div id="msg"></div>
+
+  <div id="joy"><div id="knob"></div></div>
+  <div id="btns">
+    <button id="btnJump">Zıpla</button>
+    <button id="btnEnter">E</button>
+    <button id="btnHorn">Korna</button>
+  </div>
+
+  <div id="start">
+    <div class="card">
+      <h1>Türkiye Sürüş</h1>
+      <p>
+        <b>Yürürken:</b> WASD / Ok tuşları · Koş: Shift · Zıpla: Boşluk<br>
+        <b>Araç:</b> W gaz · S fren/geri · A D direksiyon · Boşluk el freni<br>
+        <b>Her yerde:</b> E arabaya bin / in · H korna · Fare sürükle: kamera<br>
+        <small>Telefonda sol alt joystick, sağ alttaki tuşlar.</small>
+      </p>
+      <button id="go">Başla</button>
+    </div>
+  </div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
