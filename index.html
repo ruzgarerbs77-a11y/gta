@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#05070a" />
+  <title>MT-25 Şehir Sürüşü</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="rotate-warning" class="overlay hidden">
+    <div class="rotate-icon">📱</div>
+    <h2>Lütfen Telefonu Yan Çevirin</h2>
+    <p class="note">(Yatay Mod)</p>
+  </div>
+
+  <div id="loading" class="overlay">
+    <h1>MT-25 ŞEHİR SÜRÜŞÜ</h1>
+    <div class="load-track"><div id="load-fill"></div></div>
+    <div id="load-percent">%0</div>
+    <p class="note" id="load-note">Modeller yükleniyor…</p>
+  </div>
+
+  <div id="start" class="overlay hidden">
+    <h1>MT-25 ŞEHİR SÜRÜŞÜ</h1>
+    <p class="note">Telefonu yatay tutun. Ses ve tam ekran için aşağıdaki butona dokunun.</p>
+    <button id="start-btn" class="big-btn">SÜRÜŞE BAŞLA</button>
+    <p class="note" id="start-note"></p>
+  </div>
+
+  <div id="flash"></div>
+
+  <div id="hud" class="hidden">
+    <div id="shift-light"></div>
+    <div id="rpm-track"><div id="rpm-fill"></div></div>
+    <div id="rpm-text">0 RPM</div>
+    <div id="lcd">
+      <div class="lcd-main">
+        <span id="speed">0</span><span class="unit">km/h</span>
+        <span class="gear-wrap"><small>VİTES</small><b id="gear">N</b></span>
+      </div>
+      <div class="lcd-sub">
+        <span>TEK TEKER <b id="wheelie-score">0</b></span>
+        <span>SÜRE <b id="wheelie-time">0.0</b>s</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="warn" class="hidden">⚠ DÜŞME TEHLİKESİ — MOTOR DENGELENİYOR</div>
+  <div id="toast"></div>
+
+  <div id="controls" class="hidden">
+    <div class="zone top-left">
+      <button class="btn small" data-action="gup">+</button>
+      <button class="btn small" data-action="gdown">−</button>
+      <button class="btn small wide" data-action="mode" id="mode-btn">OTO</button>
+    </div>
+    <div class="zone top-right">
+      <button class="btn small wide" data-action="day" id="day-btn">GECE</button>
+      <button class="btn small wide" data-action="reset">KAMERA / SIFIRLA</button>
+    </div>
+    <div class="zone bottom-left">
+      <button class="btn steer" data-action="left">◀</button>
+      <button class="btn steer" data-action="right">▶</button>
+    </div>
+    <div class="zone mid-right">
+      <button class="btn small wide" data-action="clutch">DEBRİYAJ</button>
+      <button class="btn small wide" data-action="wheelie">TEK TEKER</button>
+    </div>
+    <div class="zone bottom-right">
+      <button class="btn round brake" data-action="brake">FREN</button>
+      <button class="btn round gas" data-action="throttle">GAZ</button>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
