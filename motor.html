@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>MT25 Sürüş</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;font:15px system-ui,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;background:#111c;color:#fff;touch-action:none}
+#joy{position:fixed;left:24px;bottom:calc(30px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:#0004;touch-action:none}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#fffc;pointer-events:none}
+#btns{position:fixed;right:16px;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;width:110px}
+#top{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;gap:8px;color:#fff;text-shadow:0 1px 3px #000}
+#panel{position:fixed;inset:70px 10px auto;max-height:60%;overflow:auto;background:#111e;color:#fff;border-radius:12px;padding:12px;touch-action:pan-y}
+#panel label{display:block;margin:8px 0}
+#panel select,#panel input[type=range]{width:100%}
+</style>
+<script type="importmap">
+{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="top"><span id="info">mt25.glb yükleniyor...</span><button id="gear">Ayar</button></div>
+<div id="panel" hidden>
+  <label>Motor boyu <input type="range" id="len" min="1" max="4" step="0.05" value="2"></label>
+  <label>Sele yüksekliği <input type="range" id="seat" min="0.3" max="1.5" step="0.02" value="0.8"></label>
+  <label><button id="flip">Motorun yönünü çevir</button></label>
+  <label>Ön teker parçaları <select id="front" multiple></select></label>
+  <label>Arka teker parçaları <select id="rear" multiple></select></label>
+  <label>Gidon parçaları <select id="bar" multiple></select></label>
+  <label>Model yüklenmediyse seç <input type="file" id="file" accept=".glb"></label>
+</div>
+<div id="joy"><div id="knob"></div></div>
+<div id="btns"><button id="wheelie">Tek teker</button><button id="mount">Bin</button></div>
+
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+
+const $ = id => document.getElementById(id);
+const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const clamp = THREE.MathUtils.clamp;
+
+// ---------- Sahne ----------
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5e0);
+scene.fog = new THREE.Fog(0x87b5e0, 60, 250);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(5, 10, 3);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshLambertMaterial({color:0x6b7075}));
+ground.rotation.x = -Math.PI/2;
+const grid = new THREE.GridHelper(2000, 500, 0x999999, 0x84898e);
+grid.position.y = 0.01;
+scene.add(ground, grid);
+const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+
+// ---------- Karakter (ön yüzü +Z) ----------
+function makeRider(){
+  const g = new THREE.Group();
+  const mat = c => new THREE.MeshLambertMaterial({color:c});
+  const box = (w,h,d,c,x,y,z,parent=g) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(c)); m.position.set(x,y,z); parent.add(m); return m; };
+  const limb = (x,y,len,w,c) => { const p = new THREE.Group(); p.position.set(x,y,0); g.add(p); box(w,len,w,c,0,-len/2,0,p); return p; };
+  const torso = new THREE.Group(); torso.position.y = 0.85; g.add(torso);
+  box(0.42,0.6,0.24,0xc0392b,0,0.3,0,torso);
+  box(0.26,0.26,0.26,0xe0ac82,0,0.75,0,torso);
+  box(0.06,0.06,0.08,0xc98f66,0,0.74,0.16,torso); // burun: ön tarafı gösterir
+  box(0.28,0.1,0.28,0x222222,0,0.92,0,torso);
+  g.parts = {torso, legs:[limb(-0.11,0.85,0.85,0.17,0x2c3e70), limb(0.11,0.85,0.85,0.17,0x2c3e70)],
+    arms:[limb(-0.29,1.4,0.6,0.12,0xc0392b), limb(0.29,1.4,0.6,0.12,0xc0392b)]};
+  return g;
+}
+const rider = makeRider();
+scene.add(rider);
+rider.position.set(1.8, 0, 0);
+
+function pose(sit, swing){
+  const {torso, legs, arms} = rider.parts;
+  torso.rotation.x = sit ? 0.35 : 0;
+  legs.forEach((l,i) => l.rotation.set(sit ? -1.15 : (i ? swing : -swing), 0, sit ? (i ? 0.22 : -0.22) : 0));
+  arms.forEach((a,i) => { a.rotation.x = sit ? -1.05 : (i ? -swing : swing); a.position.z = sit ? 0.18 : 0; a.position.y = sit ? 1.37 : 1.4; });
+}
+
+// ---------- Motor ----------
+const bike = new THREE.Group(), lean = new THREE.Group(), lift = new THREE.Group();
+bike.add(lean); lean.add(lift); scene.add(bike);
+let source = null, body = null, steer = null, wheels = [], yaw = 0, rearZ = -0.7, riding = false;
+
+function meshList(root){ const a = []; root.traverse(o => o.isMesh && a.push(o)); return a; }
+const chosen = id => [...$(id).selectedOptions].map(o => +o.value);
+const save = () => { try{ localStorage.setItem('mt25', JSON.stringify({len:$('len').value, seat:$('seat').value, yaw, front:chosen('front'), rear:chosen('rear'), bar:chosen('bar')})); }catch(e){} };
+
+function build(){
+  if (!source) return;
+  if (riding) scene.add(rider);
+  if (body) lift.remove(body);
+  body = new THREE.Group();
+  const model = source.clone(true);
+  const holder = new THREE.Group(); holder.add(model); body.add(holder);
+
+  holder.rotation.y = yaw;
+  let size = new THREE.Box3().setFromObject(holder).getSize(V());
+  holder.scale.setScalar(+$('len').value / Math.max(size.x, size.z));
+  const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(V());
+  holder.position.set(-c.x, -box.min.y, -c.z);
+  body.updateMatrixWorld(true);
+
+  const meshes = meshList(model);
+  const group = (list, name) => {
+    if (!list.length) return null;
+    const b = new THREE.Box3();
+    list.forEach(i => b.expandByObject(meshes[i]));
+    const p = new THREE.Group(); p.name = name; b.getCenter(p.position);
+    body.add(p); p.updateMatrixWorld(true);
+    list.forEach(i => p.attach(meshes[i]));
+    p.radius = (b.max.y - b.min.y)/2;
+    return p;
+  };
+  const front = group(chosen('front'), 'on'), rear = group(chosen('rear'), 'arka');
+  wheels = [front, rear].filter(Boolean);
+  rearZ = rear ? rear.position.z : -(+$('len').value)*0.35;
+
+  // Gidon ve ön teker aynı direksiyon grubunda döner
+  steer = new THREE.Group();
+  steer.position.copy(front ? front.position : V(0, 0.5, +$('len').value*0.3));
+  body.add(steer); body.updateMatrixWorld(true);
+  if (front) steer.attach(front);
+  chosen('bar').forEach(i => steer.attach(meshes[i]));
+
+  lift.position.set(0, 0, rearZ);
+  body.position.set(0, 0, -rearZ);
+  lift.add(body);
+  if (riding) seatRider();
+
+  const missing = [!front && 'ön teker', !rear && 'arka teker', !chosen('bar').length && 'gidon'].filter(Boolean);
+  $('info').textContent = missing.length ? 'Ayar\'dan parça seç: ' + missing.join(', ') : 'Hazır';
+}
+
+function seatRider(){
+  body.add(rider);
+  rider.position.set(0, +$('seat').value - 0.85, -0.15);
+  rider.rotation.set(0, 0, 0);
+  pose(true, 0);
+}
+
+function autoPick(saved){
+  const meshes = meshList(source);
+  const names = meshes.map(m => (m.name + ' ' + (m.parent?.name||'') + ' ' + (m.material.name||'')).toLowerCase());
+  const wheel = /wheel|tire|tyre|rim|teker|lastik|jant/, barRe = /handle|gidon|grip|mirror|ayna/;
+  // Ön/arka ayrımı parçanın konumuna göre
+  source.rotation.y = yaw; source.updateMatrixWorld(true);
+  const mid = new THREE.Box3().setFromObject(source).getCenter(V()).z;
+  const z = meshes.map(m => new THREE.Box3().setFromObject(m).getCenter(V()).z);
+  source.rotation.y = 0; source.updateMatrixWorld(true);
+  const auto = {
+    front: meshes.map((_,i)=>i).filter(i => wheel.test(names[i]) && !/steering/.test(names[i]) && z[i] > mid),
+    rear: meshes.map((_,i)=>i).filter(i => wheel.test(names[i]) && !/steering/.test(names[i]) && z[i] <= mid),
+    bar: meshes.map((_,i)=>i).filter(i => barRe.test(names[i]) && !wheel.test(names[i]))
+  };
+  for (const id of ['front','rear','bar']){
+    const sel = saved?.[id] ?? auto[id];
+    $(id).replaceChildren(...meshes.map((m,i) => new Option(m.name || 'parça ' + i, i, false, sel.includes(i))));
+  }
+}
+
+const loader = new GLTFLoader()
+  .setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))
+  .setMeshoptDecoder(MeshoptDecoder);
+
+function setModel(gltf){
+  source = gltf.scene;
+  let saved = null;
+  try{ saved = JSON.parse(localStorage.getItem('mt25')); }catch(e){}
+  const size = new THREE.Box3().setFromObject(source).getSize(V());
+  yaw = saved?.yaw ?? (size.x > size.z ? Math.PI/2 : 0);
+  if (saved){ $('len').value = saved.len; $('seat').value = saved.seat; }
+  autoPick(saved);
+  build();
+}
+loader.load('mt25.glb', setModel, undefined, () => { $('info').textContent = 'mt25.glb bulunamadı. Ayar\'dan seç.'; });
+$('file').onchange = async e => {
+  try{ setModel(await loader.parseAsync(await e.target.files[0].arrayBuffer(), '')); }
+  catch(err){ $('info').textContent = 'Model açılamadı: ' + err.message; }
+};
+
+$('gear').onclick = () => $('panel').hidden = !$('panel').hidden;
+['len','seat','front','rear','bar'].forEach(id => $(id).onchange = () => { build(); save(); });
+$('flip').onclick = () => { if (!source) return; yaw = (yaw + Math.PI/2) % (Math.PI*2); autoPick(); build(); save(); };
+
+// ---------- Kontroller ----------
+let jx = 0, jy = 0, joyId = null, wheelieHeld = false, camYaw = 0, lookId = null, lookX = 0;
+function moveJoy(e){
+  const r = $('joy').getBoundingClientRect();
+  let x = (e.clientX - r.left - 65)/50, y = (e.clientY - r.top - 65)/50;
+  const l = Math.max(1, Math.hypot(x,y)); x /= l; y /= l;
+  jx = x; jy = -y;
+  $('knob').style.transform = `translate(${x*40}px,${y*40}px)`;
+}
+$('joy').onpointerdown = e => { joyId = e.pointerId; $('joy').setPointerCapture(joyId); moveJoy(e); };
+$('joy').onpointermove = e => e.pointerId === joyId && moveJoy(e);
+$('joy').onpointerup = $('joy').onpointercancel = () => { joyId = null; jx = jy = 0; $('knob').style.transform = ''; };
+const w = $('wheelie');
+w.onpointerdown = e => { w.setPointerCapture(e.pointerId); wheelieHeld = true; };
+w.onpointerup = w.onpointercancel = () => wheelieHeld = false;
+
+renderer.domElement.onpointerdown = e => { lookId = e.pointerId; lookX = e.clientX; };
+renderer.domElement.onpointermove = e => { if (e.pointerId === lookId){ camYaw -= (e.clientX - lookX)*0.008; lookX = e.clientX; } };
+renderer.domElement.onpointerup = renderer.domElement.onpointercancel = () => lookId = null;
+
+$('mount').onclick = () => {
+  if (!body) return;
+  if (!riding){
+    if (rider.position.distanceTo(bike.position) > 3) return $('info').textContent = 'Motora yaklaş.';
+    riding = true; seatRider(); $('mount').textContent = 'İn';
+  } else {
+    if (Math.abs(speed) > 1) return $('info').textContent = 'Önce dur.';
+    riding = false; scene.add(rider);
+    const h = bike.rotation.y;
+    rider.position.set(bike.position.x + Math.cos(h)*1.2, 0, bike.position.z - Math.sin(h)*1.2);
+    rider.rotation.set(0, h, 0); pose(false, 0); camYaw = h; $('mount').textContent = 'Bin';
+  }
+  $('info').textContent = 'Hazır';
+};
+
+// ---------- Döngü ----------
+const clock = new THREE.Clock();
+const axis = V(0, Math.cos(0.42), -Math.sin(0.42)); // eğik direksiyon ekseni
+let speed = 0, steerAngle = 0, wheelAngle = 0, wheelie = 0, step = 0;
+const damp = (a,b,k,dt) => a + (b-a)*(1 - Math.exp(-k*dt));
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const gas = riding ? jy : 0, turn = riding ? jx : 0;
+
+  speed += gas * (gas*speed < 0 ? 22 : 10) * dt;
+  speed *= Math.exp(-(gas ? 0.25 : 1.2)*dt);
+  speed = clamp(speed, -4, 38);
+
+  steerAngle = damp(steerAngle, -turn * 0.55/(1 + Math.abs(speed)*0.06), 8, dt);
+  bike.rotation.y += speed * Math.tan(steerAngle) / 1.4 * dt * (1 - wheelie*0.6);
+  const h = bike.rotation.y;
+  bike.position.x += Math.sin(h)*speed*dt;
+  bike.position.z += Math.cos(h)*speed*dt;
+  lean.rotation.z = damp(lean.rotation.z, clamp(-steerAngle*speed*0.12, -0.6, 0.6), 6, dt);
+  wheelie = damp(wheelie, riding && wheelieHeld && speed > 3 ? 0.65 : 0, wheelieHeld ? 3 : 6, dt);
+  lift.rotation.x = -wheelie;
+
+  if (steer) steer.quaternion.setFromAxisAngle(axis, steerAngle);
+  if (wheels.length){
+    wheelAngle += speed / Math.max(wheels[0].radius, 0.1) * dt;
+    wheels.forEach(p => p.rotation.x = wheelAngle);
+  }
+
+  if (!riding){
+    const amt = Math.min(1, Math.hypot(jx, jy));
+    if (amt > 0.1){
+      // Kameraya göre yön; karakter her zaman gittiği yöne bakar
+      const dx = Math.sin(camYaw)*jy - Math.cos(camYaw)*jx;
+      const dz = Math.cos(camYaw)*jy + Math.sin(camYaw)*jx;
+      const face = Math.atan2(dx, dz);
+      const diff = Math.atan2(Math.sin(face - rider.rotation.y), Math.cos(face - rider.rotation.y));
+      rider.rotation.y += diff * Math.min(1, dt*15);
+      rider.position.x += Math.sin(face)*amt*5*dt;
+      rider.position.z += Math.cos(face)*amt*5*dt;
+      step += dt*11*amt;
+    }
+    pose(false, amt > 0.1 ? Math.sin(step)*0.8 : 0);
+  }
+
+  const target = riding ? bike.position : rider.position;
+  if (riding && lookId === null) camYaw += Math.atan2(Math.sin(h-camYaw), Math.cos(h-camYaw)) * Math.min(1, dt*4);
+  camera.position.lerp(V(target.x - Math.sin(camYaw)*5, 2.6, target.z - Math.cos(camYaw)*5), 1 - Math.exp(-10*dt));
+  camera.lookAt(target.x, 1, target.z);
+  grid.position.set(Math.round(bike.position.x/4)*4, 0.01, Math.round(bike.position.z/4)*4);
+  ground.position.set(target.x, 0, target.z);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
