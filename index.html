@@ -439,7 +439,6 @@ function makeChunk(i,j){
   const add = (geo,m,x,y,z,w,h,d,ry=0) => { const o = new THREE.Mesh(geo,m); o.position.set(ox+x,y,oz+z); o.scale.set(w,h,d); o.rotation.y = ry; group.add(o); return o; };
   const solid = (x,z,w,d) => solids.push([ox+x-w/2, ox+x+w/2, oz+z-d/2, oz+z+d/2]);
   const block = (x,z,w,h,d,m) => { add(BOX,m,x,h/2,z,w,h,d); solid(x,z,w,d); };
-  if (i >= 3) return coast(i,j,group,solids,add);
   add(BOX,asphalt,0,0.012,30,12,0.02,60); add(BOX,asphalt,30,0.014,0,60,0.02,12);
   for (let k=12;k<=48;k+=9){ add(BOX,white,0,0.03,k,0.18,0.01,3); add(BOX,white,k,0.03,0,3,0.01,0.18); }
   add(BOX,curb,30,0.025,30,48,0.04,48);
@@ -846,8 +845,8 @@ let cur = 0;
 (async () => {
   const user = location.hostname.split('.')[0], repo = location.pathname.split('/')[1];
   const where = location.pathname.split('/').length > 2 && repo ? repo : location.hostname;
-  try{ const list = await (await fetch(`https://api.github.com/repos/${user}/${where}/contents/car`)).json();
-    list.map(f => f.name).filter(n => /\.glb$/i.test(n) && !/^(character\d*|mt25|mt07|car)\.glb$/i.test(n)).forEach(n => loader.load('car/'+encodeURIComponent(n), g => { g.scene.userData.name = n.slice(0,-4); models.push(g.scene); })); }catch(e){}
+  try{ const list = await (await fetch(`https://api.github.com/repos/${user}/${where}/contents/`)).json();
+    list.map(f => f.name).filter(n => /\.glb$/i.test(n) && !/^(character\d*|mt25|mt07|car)\.glb$/i.test(n)).forEach(n => loader.load(encodeURIComponent(n), g => { g.scene.userData.name = n.slice(0,-4); models.push(g.scene); })); }catch(e){}
 })();
 function use(m, color){
   const src = models[m];
@@ -969,7 +968,6 @@ function animate(){
     aim(up, fo, wp(l.elbow).sub(wp(l.shoulder)));
     aim(fo, ha, wp(l.hand).sub(wp(l.elbow)));
   });
-  gunPose();
   if (!riding) return;
   const axis = V(1,0,0).applyQuaternion(rider.getWorldQuaternion(new THREE.Quaternion()));
   const turnBone = (b,a) => { b.updateWorldMatrix(true,true); const w = new THREE.Quaternion().setFromAxisAngle(axis,a).multiply(b.getWorldQuaternion(new THREE.Quaternion())); b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); };
@@ -1184,230 +1182,6 @@ setInterval(async () => {
   ezanLast = Date.now(); ezan = play(b,v); ezan.src.onended = () => ezan = null;
 }, 500);
 }
-
-// ===== PAKET 3: NPC, silah, trafik, polis, sahil =====
-function coast(i,j,group,solids,add){
-  const sea = std(0x1d5f7a), stone = std(0x9d968a), ox = i*SIZE, oz = j*SIZE;
-  const from = i === 3 ? 24 : 0;
-  add(BOX,sea,(from+60)/2,0.04,30,60-from,0.05,60); solids.push([ox+from, ox+60, oz, oz+60]);
-  if (i === 3){
-    add(BOX,stone,12,0.03,30,24,0.05,60); add(BOX,white,23.7,1,30,0.15,0.1,60);
-    for (let z=4;z<60;z+=8){ add(CYL,white,23.7,0.5,z,0.15,1,0.15); add(BOX,roof,19,0.45,z,0.7,0.15,2.4); }
-  }
-  if (i === 4 && j === 0){
-    add(CYL,stone,30,0.6,30,18,1.2,18); add(BOX,white,30,3,30,10,4,7); add(ROOF,roof,30,6,30,11,2,8);
-    add(CYL,white,30,9,30,4,9,4); add(CYL,stone,30,13.6,30,5,0.5,5); add(CONE,dome,30,16,30,4.4,4,4.4); add(CYL,white,30,19,30,0.15,3,0.15);
-  }
-  if (i === 4 && Math.abs(j) === 1){
-    const f = new THREE.Group(), box = (m,y,w,h,d) => { const o = new THREE.Mesh(BOX,m); o.position.y = y; o.scale.set(w,h,d); f.add(o); };
-    box(white,1.2,6,2,20); box(walls[4],3,5,1.6,14); box(asphalt,4.8,1.6,2,2.5);
-    f.position.set(ox+10,0,oz+30); f.userData.z = oz+30; f.name = 'ferry'; group.add(f);
-  }
-  scene.add(group); return {group, solids};
-}
-const R = () => Math.random(), near = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
-const player = () => (driving ? car : riding ? bike : rider).position;
-function split(root){ let n = root; const has = o => meshList(o).length; for(;;){ const k = n.children.filter(has); if (k.length !== 1 || k[0].isMesh) return k.length ? k : [n]; n = k[0]; } }
-function fit(model, part, size, byLength){
-  model.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(part), d = b.getSize(V()), c = b.getCenter(V());
-  const k = size/((byLength ? Math.max(d.x,d.z) : d.y) || 1), inner = new THREE.Group(), g = new THREE.Group();
-  model.position.sub(V(c.x, b.min.y, c.z)); inner.add(model); inner.scale.setScalar(k);
-  if (byLength && d.x > d.z) inner.rotation.y = Math.PI/2;
-  g.add(inner); return g;
-}
-function variant(gltf, i, size, byLength){
-  const m = cloneRig(gltf.scene), list = split(m), pick = list[i % list.length];
-  list.forEach(o => o.visible = o === pick);
-  return fit(m, pick, size, byLength);
-}
-const load = (n, fn) => loader.load(n, fn, undefined, () => msg(n+' yüklenemedi.'));
-
-// --- izler ---
-const marks = [], disc = new THREE.CircleGeometry(1,10).rotateX(-Math.PI/2);
-const bloodM = new THREE.MeshBasicMaterial({color:0x6e0000}), holeM = new THREE.MeshBasicMaterial({color:0x050505});
-function mark(p, r, m){ const o = new THREE.Mesh(disc,m); o.position.set(p.x, 0.07+R()*0.01, p.z); o.scale.setScalar(r); scene.add(o); marks.push(o); if (marks.length > 250) scene.remove(marks.shift()); }
-
-// --- NPC ---
-let pack = null; const npcs = [];
-function spawnNpc(i){
-  const p = player(); let x, z, t = 0;
-  do { x = p.x+(R()-0.5)*70; z = p.z+(R()-0.5)*70; } while ((blocked(x,z,0.6) || Math.hypot(x-p.x,z-p.z) < 10) && ++t < 30);
-  if (t >= 30) return;
-  const g = variant(pack, i, 1.75), legs = [], arms = [];
-  g.traverse(b => { if (!b.isBone) return; const n = b.name.toLowerCase(); if (/thigh|upleg/.test(n) && !/twist/.test(n)) legs.push(b); if (/upperarm|(left|right)arm/.test(n) && !/twist/.test(n)) arms.push(b); });
-  g.position.set(x,0,z); g.rotation.order = 'YXZ'; scene.add(g);
-  npcs.push({g, legs, arms, rest:[...legs,...arms].map(b => [b,b.quaternion.clone()]), dir:R()*6.28, state:'walk', t:0, phase:R()*6, drip:0});
-}
-load('20_npc_characters_pack_-_lowpoly.glb', g => { pack = g; for (let i=0;i<16;i++) spawnNpc(i); });
-function swing(b, axis, a){ b.updateWorldMatrix(true,false); const w = new THREE.Quaternion().setFromAxisAngle(axis,a).multiply(b.getWorldQuaternion(new THREE.Quaternion())); b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(w)); }
-function move(n, v, dt){
-  const q = n.g.position, x = q.x+Math.sin(n.dir)*v*dt, z = q.z+Math.cos(n.dir)*v*dt;
-  if (blocked(x,z,0.4)) n.dir += 1.6+R(); else { q.x = x; q.z = z; }
-  n.g.rotation.y = n.dir;
-}
-function stepNpc(n, dt){
-  if (n.state === 'dead') return;
-  n.t -= dt; const p = n.g.position;
-  if (n.state === 'crawl'){
-    move(n, 0.6, dt); n.g.rotation.x = 1.5; p.y = 0.18; n.g.rotation.z = Math.sin(n.t*7)*0.08;
-    if ((n.drip -= dt) < 0){ mark(p, 0.16+R()*0.1, bloodM); n.drip = 0.3; }
-    if (n.t < 0){ n.state = 'flee'; n.t = 12; n.hurt = true; n.g.rotation.x = n.g.rotation.z = 0; }
-    return;
-  }
-  const flee = n.state === 'flee';
-  if (flee && n.t < 0) n.state = 'walk';
-  if (!flee && R() < dt*0.2) n.dir += R()-0.5;
-  const v = flee ? (n.hurt ? 2 : 4.6) : 1.2; move(n, v, dt);
-  n.phase += dt*v*(flee ? 2.2 : 3.5);
-  p.y = Math.abs(Math.sin(n.phase))*(n.legs.length ? 0.02 : 0.08);
-  n.g.rotation.x = flee ? 0.2 : 0; n.g.rotation.z = n.legs.length ? 0 : Math.sin(n.phase)*0.07;
-  n.rest.forEach(([b,q]) => b.quaternion.copy(q));
-  const axis = V(Math.cos(n.dir),0,-Math.sin(n.dir)), a = Math.sin(n.phase)*(flee ? 0.8 : 0.4);
-  n.legs.forEach((b,i) => swing(b, axis, i%2 ? a : -a)); n.arms.forEach((b,i) => swing(b, axis, i%2 ? -a*0.7 : a*0.7));
-}
-
-// --- silah ---
-let gun = null, gunOn = false, drawT = 0, lock = null, partI = 0, kick = 0, gflip = 0, cool = 0;
-const PARTS = ['Gövde','Kafa','Bacak'];
-scene.add(camera);
-load('glock.glb', g => { gun = fit(g.scene, g.scene, 0.22, true); gun.visible = false; scene.add(gun); });
-function partPos(n, part){
-  n.g.updateMatrixWorld();
-  return n.g.localToWorld(V(0, [1.15,1.62,0.5][part], 0));
-}
-const btn = (text, right, bottom, fn) => { const b = tool(text, fn); b.style.cssText = `position:fixed;right:${right}px;bottom:calc(${bottom}px + env(safe-area-inset-bottom));z-index:5;min-width:74px`; document.body.append(b); return b; };
-const gunB = btn('Silah', 16, 150, () => { if (riding || driving) return msg('Önce araçtan in.'); gunOn = !gunOn; drawT = 0; lock = null; });
-const aimB = btn('Nişan', 110, 150, () => {
-  if (lock) return void (lock = null);
-  lock = npcs.filter(n => n.state !== 'dead' && near(n.g.position, rider.position) < 30).sort((a,b) => near(a.g.position,rider.position)-near(b.g.position,rider.position))[0] || null;
-  if (!lock) msg('Yakında hedef yok.');
-});
-const partB = btn('Hedef: Gövde', 204, 150, () => { partI = (partI+1)%3; partB.textContent = 'Hedef: '+PARTS[partI]; });
-const flipB = btn('Silah yönü', 16, 200, () => gflip += Math.PI/2);
-const fireB = btn('Ateş', 16, 96, async () => {
-  if (!gunOn || drawT < 1 || cool > 0) return;
-  cool = 0.25; kick = 1;
-  if (audio){ const b = await loadSound('glockses.mp3'); if (b) play(b,0.8); }
-  const ray = new THREE.Ray(camera.position.clone(), camera.getWorldDirection(V()));
-  if (lock) ray.direction.copy(partPos(lock,partI)).sub(ray.origin).normalize();
-  let hit = null, best = 80;
-  for (const n of npcs) for (let k=0;k<3;k++){
-    const q = partPos(n,k), d = q.distanceTo(ray.origin);
-    if (d < best && ray.distanceSqToPoint(q) < [0.14,0.05,0.1][k]){ best = d; hit = {n,k,q}; }
-  }
-  if (!hit){ const q = ray.intersectPlane(new THREE.Plane(V(0,1,0),0), V()); if (q && q.distanceTo(ray.origin) < 80) mark(q, 0.08, holeM); }
-  else {
-    const {n,k,q} = hit;
-    mark(q, k === 1 ? 0.6 : 0.3, bloodM);
-    const wound = new THREE.Mesh(new THREE.SphereGeometry(0.05,8,6), bloodM); n.g.add(wound); wound.position.copy(n.g.worldToLocal(q.clone())); wound.position.z += 0.12;
-    if (n.state !== 'dead'){
-      if (k === 2){ n.state = 'crawl'; n.t = 7; n.dir = Math.atan2(n.g.position.x-rider.position.x, n.g.position.z-rider.position.z); }
-      else { n.state = 'dead'; n.g.rotation.x = R() < 0.5 ? 1.57 : -1.57; n.g.rotation.z = 0; n.g.position.y = 0.18; lock = null; }
-    }
-    wanted(n.g.position);
-  }
-  npcs.forEach(n => { if (n.state === 'walk' && near(n.g.position, rider.position) < 30){ n.state = 'flee'; n.t = 10; n.dir = Math.atan2(n.g.position.x-rider.position.x, n.g.position.z-rider.position.z); } });
-});
-function gunPose(){
-  if (!gun) return;
-  gun.visible = gunOn && !driving && !riding;
-  if (!gun.visible) return;
-  if (first){
-    camera.updateMatrixWorld();
-    gun.position.copy(camera.localToWorld(V(lock ? 0 : 0.16, -0.17 - (1-drawT)*0.4, -0.45 + kick*0.07)));
-    camera.getWorldQuaternion(gun.quaternion); gun.rotateY(Math.PI+gflip); gun.rotateX(-kick*0.3); return;
-  }
-  if (!ch) return;
-  const [,,, up, fo, ha] = bones.sides[0], a = rider.rotation.y;
-  const fwd = V(Math.sin(a),0,Math.cos(a)), side = V(-Math.cos(a),0,Math.sin(a));
-  const raise = clamp((drawT-0.4)/0.6, 0, 1);
-  const low = V(0,-1,0).addScaledVector(side,0.15).addScaledVector(fwd, -0.2);
-  const d1 = low.clone().lerp(fwd.clone().setY(-0.05+kick*0.1), raise), d2 = low.lerp(fwd.clone().setY(kick*0.4), raise);
-  aim(up, fo, d1); aim(fo, ha, d2);
-  ha.getWorldPosition(gun.position); gun.position.addScaledVector(fwd, 0.08*raise);
-  gun.visible = drawT > 0.3;
-  gun.rotation.set((1-raise)*1.4 - kick*0.3, a+gflip, 0, 'YXZ');
-}
-
-// --- trafik ve ışıklar ---
-const traffic = [], lights = [], red = new THREE.MeshBasicMaterial({color:0xff2222}), green = new THREE.MeshBasicMaterial({color:0x22ff55});
-for (let k=0;k<4;k++){ const g = new THREE.Group(), pole = new THREE.Mesh(CYL,asphalt), lamp = new THREE.Mesh(BOX,red); pole.scale.set(0.15,4,0.15); pole.position.y = 2; lamp.scale.set(0.45,0.7,0.45); lamp.position.y = 4.2; g.add(pole,lamp); scene.add(g); lights.push({g,lamp}); }
-function addTraffic(model){
-  const axis = traffic.length%2, s = traffic.length%4 < 2 ? 1 : -1;
-  scene.add(model); traffic.push({g:model, axis, s, road:Math.floor(R()*3)-1, pos:(R()-0.5)*150, v:7+R()*4});
-}
-load('low_poly_sedans_11_cars_pack.glb', g => { for (let i=0;i<11;i++) addTraffic(variant(g,i,4.3,true)); });
-['low_poly_taxi_car.glb','toy_car_ambulance_photogrammetry.glb'].forEach(n => load(n, g => addTraffic(fit(g.scene,g.scene,4.5,true))));
-function stepTraffic(dt, now){
-  const p = player(), phase = Math.floor(now/8000)%2;
-  const ix = Math.round(p.x/SIZE)*SIZE, iz = Math.round(p.z/SIZE)*SIZE;
-  lights.forEach((l,k) => { l.g.position.set(ix+(k%2?7:-7), 0, iz+(k<2?7:-7)); l.g.visible = ix < 180; l.lamp.material = (k%2) === phase ? green : red; });
-  for (const t of traffic){
-    const along = t.axis ? p.x : p.z, across = t.axis ? p.z : p.x;
-    if (Math.abs(t.pos-along) > 130){ t.pos = along - t.s*(90+R()*30); t.road = Math.round(across/SIZE) + Math.floor(R()*3)-1; }
-    if (!t.axis && t.road > 3) t.road = 3;
-    const lane = t.road*SIZE + (t.axis ? 3 : -3)*t.s, x = t.axis ? t.pos : lane, z = t.axis ? lane : t.pos;
-    const ahead = q => { const d = ((t.axis ? q.x : q.z)-t.pos)*t.s; return d > 0 && d < 7 && Math.abs((t.axis ? q.z : q.x)-lane) < 2; };
-    const toCross = ((Math.ceil(t.pos*t.s/SIZE)*SIZE) - t.pos*t.s);
-    const stop = (phase !== t.axis && toCross > 8 && toCross < 11) || ahead(p) || npcs.some(n => ahead(n.g.position)) || traffic.some(o => o !== t && ahead(o.g.position));
-    if (!stop) t.pos += t.s*t.v*dt;
-    t.g.visible = x < 180;
-    t.g.position.set(x,0,z); t.g.rotation.y = t.axis ? t.s*Math.PI/2 : (t.s > 0 ? 0 : Math.PI);
-  }
-}
-
-// --- polis ---
-let cop = null, officer = null, chase = false, lost = 0; const seen = V();
-load('european-police-car.glb', g => { cop = fit(g.scene,g.scene,4.5,true); cop.visible = false; scene.add(cop); });
-load('officer.glb', g => { officer = fit(g.scene,g.scene,1.8); officer.visible = false; scene.add(officer); });
-function wanted(at){
-  seen.copy(at); lost = 0; if (chase) return; chase = true; msg('Polis aranıyor seni!');
-  if (cop){ cop.position.set(Math.round(at.x/SIZE)*SIZE, 0, at.z-60); cop.visible = true; }
-}
-function toward(o, to, v, dt){
-  const dx = to.x-o.position.x, dz = to.z-o.position.z; if (Math.hypot(dx,dz) < 1.2) return;
-  const a = Math.atan2(dx,dz);
-  for (const off of [0,0.8,-0.8,1.6,-1.6]){
-    const x = o.position.x+Math.sin(a+off)*v*dt, z = o.position.z+Math.cos(a+off)*v*dt;
-    if (!blocked(x,z,0.5)){ o.position.x = x; o.position.z = z; o.rotation.y = a+off; return; }
-  }
-}
-function sees(a, b){ const d = near(a,b); if (d > 45) return false; for (let k=2;k<d;k+=2) if (blocked(a.x+(b.x-a.x)*k/d, a.z+(b.z-a.z)*k/d, 0)) return false; return true; }
-function stepCop(dt){
-  if (!chase || !cop || !officer) return;
-  const p = player(), who = officer.visible ? officer : cop;
-  if (sees(who.position, p)){ seen.copy(p); lost = 0; } else lost += dt;
-  if (!officer.visible){
-    toward(cop, seen, 15, dt);
-    if (near(cop.position, seen) < 9){ officer.position.copy(cop.position); officer.position.x += 2; officer.visible = true; }
-  } else {
-    toward(officer, seen, 4.2, dt);
-    officer.position.y = Math.abs(Math.sin(performance.now()/110))*0.07;
-    if (near(officer.position, seen) > 30) officer.visible = false;
-    else if (near(officer.position, p) < 1.6){ msg('Yakalandın!'); if (!driving && !riding){ rider.position.set(0,0,0); gunOn = false; } lost = 61; }
-  }
-  if (lost > 1 && lost <= 60) msg('Saklan: '+Math.ceil(60-lost)+' sn');
-  if (lost > 60){ chase = false; cop.visible = officer.visible = false; msg('Polisten kurtuldun.'); }
-}
-
-const draw9 = renderer.render; let then = performance.now(), refill = 0;
-renderer.render = (s,c) => {
-  const now = performance.now(), dt = Math.min((now-then)/1000, 0.05); then = now;
-  cool -= dt; kick = Math.max(0, kick-dt*7);
-  if (gunOn) drawT = Math.min(1, drawT+dt*2);
-  if (driving || riding){ gunOn = false; lock = null; }
-  [aimB,partB,flipB,fireB].forEach(b => b.hidden = !gunOn);
-  gunB.textContent = gunOn ? 'Sakla' : 'Silah';
-  if (lock && (lock.state === 'dead' || !npcs.includes(lock))) lock = null;
-  if (lock){ const q = partPos(lock,partI), a = Math.atan2(q.x-rider.position.x, q.z-rider.position.z); camYaw = rider.rotation.y = a; if (first) pitch = Math.atan2(q.y-camera.position.y, near(q,camera.position)); }
-  npcs.forEach(n => stepNpc(n,dt));
-  for (let i=npcs.length-1;i>=0;i--) if (near(npcs[i].g.position, player()) > 70){ scene.remove(npcs[i].g); npcs.splice(i,1); }
-  if (pack && (refill -= dt) < 0 && npcs.length < 16){ spawnNpc(Math.floor(R()*20)); refill = 1; }
-  stepTraffic(dt, now); stepCop(dt);
-  for (const k of chunks.values()){ const f = k.group.getObjectByName('ferry'); if (f) f.position.z = f.userData.z + Math.sin(now/9000)*25; }
-  gunPose(); draw9(s,c);
-};
 </script>
 </body>
 </html>
