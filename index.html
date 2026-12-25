@@ -1,90 +1,81 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Yamaha MT-25 FPS Rider</title>
-  <link rel="stylesheet" href="./style.css?v=7" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Boğaz'ın Gölgesi</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}
+</script>
 </head>
 <body>
-  <div id="rotate-warning">
-    <div class="rotate-box">
-      <div class="phone-icon">📱</div>
-      <h2>Telefonu Yan Çevirin</h2>
-      <p>En iyi MT-25 sürüş deneyimi için yatay mod gereklidir.</p>
-    </div>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="obj" class="p"></div>
+  <div id="stats" class="p">
+    <div id="tm">05:00</div>
+    <div id="dist"></div>
+    <div id="spd"></div>
+    <select id="q">
+      <option value="low">Kalite: Düşük</option>
+      <option value="mid" selected>Kalite: Orta</option>
+      <option value="high">Kalite: Yüksek</option>
+    </select>
+    <button id="snd">Ses: açık</button>
+    <div id="badge"></div>
   </div>
+</div>
+<canvas id="radar" width="120" height="120"></canvas>
+<div id="err"></div>
+<div id="say"></div>
 
-  <div id="start-screen">
-    <div class="start-card">
-      <h1>YAMAHA <span>MT-25</span></h1>
-      <p class="subtitle">FPS TRACK EDITION</p>
-      <div class="progress-wrap">
-        <div id="progress-bar"></div>
-      </div>
-      <p id="loading-text">Motor başlatılıyor...</p>
-      <button id="start-btn" disabled>SÜRÜŞE BAŞLA</button>
-    </div>
-  </div>
+<div id="joy"><div id="knob"></div></div>
 
-  <div id="top-bar">
-    <div class="stat-pill">TEK TEKER: <span id="wheelie-score">0</span></div>
-    <div class="top-actions">
-      <button id="gear-mode-btn" class="mini-btn">VİTES: OTO</button>
-      <button id="night-btn" class="mini-btn">🌙 GECE</button>
-      <button id="reset-btn" class="mini-btn">↺ SIFIRLA</button>
-    </div>
-  </div>
+<div id="footBtns" class="btns">
+  <button class="btn" id="bRun">Koş</button>
+  <button class="btn" id="bJump">Zıpla</button>
+  <button class="btn wide" id="bE">ETKİLEŞİM (E)</button>
+</div>
 
-  <div id="visor-overlay"></div>
-  <div id="wheelie-alert">DİKKAT! ÇOK YATTIN</div>
+<div id="carLeft" class="btns hide">
+  <button class="btn" id="bLeft">◀</button>
+  <button class="btn" id="bRight">▶</button>
+</div>
+<div id="carRight" class="btns hide">
+  <button class="btn" id="bGas">GAZ</button>
+  <button class="btn" id="bBrake">FREN</button>
+  <button class="btn" id="bHand">EL FRENİ</button>
+  <button class="btn" id="bDrift">DRİFT</button>
+  <button class="btn" id="bHorn">KORNA</button>
+  <button class="btn" id="bExit">İNE (E)</button>
+</div>
 
-  <div id="hud">
-    <div class="rpm-container">
-      <div id="rpm-bar"></div>
-      <div id="shift-light">SHIFT</div>
-    </div>
-    <div class="hud-main">
-      <div class="gear-box">
-        <span class="label">GEAR</span>
-        <span id="gear-val">1</span>
-      </div>
-      <div class="speed-box">
-        <span id="speed-val">0</span>
-        <span class="unit">KM/H</span>
-      </div>
-      <div class="status-box">
-        <span id="rpm-val">1500</span>
-        <span class="unit">RPM</span>
-        <span id="clutch-badge">DEBRİYAJ</span>
-      </div>
-    </div>
-  </div>
+<button id="gear" class="gear" aria-label="Ayarlar">⚙</button>
+<div id="settings" class="scr hide">
+  <div class="big">Ayarlar</div>
+  <label>Görüş alanı (FOV): <span id="sFovV"></span><input type="range" id="sFov" min="35" max="70" step="1"></label>
+  <label>Buton boyutu: <span id="sBtnV"></span><input type="range" id="sBtn" min="56" max="100" step="2"></label>
+  <label>Kamera hassasiyeti: <span id="sSensV"></span><input type="range" id="sSens" min="0.4" max="2" step="0.1"></label>
+  <label><input type="checkbox" id="sLefty">Sol el düzeni (joystick ve butonlar yer değiştirir)</label>
+  <button id="sClose" class="cta">Kapat</button>
+</div>
 
-  <div id="controls">
-    <div class="left-pad">
-      <div class="gear-controls">
-        <button id="btn-gear-up" class="ctrl-btn small-btn">VİTES +</button>
-        <button id="btn-gear-down" class="ctrl-btn small-btn">VİTES -</button>
-      </div>
-      <div class="steer-controls">
-        <button id="btn-left" class="ctrl-btn steer-btn">◀</button>
-        <button id="btn-right" class="ctrl-btn steer-btn">▶</button>
-      </div>
-    </div>
+<div id="load" class="scr">
+  <div class="big">Boğaz'ın Gölgesi</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="lt">Yükleniyor…</div>
+  <button id="go" class="cta hide">BAŞLA</button>
+</div>
+<div id="end" class="scr hide">
+  <div class="big" id="etitle"></div>
+  <div id="etext"></div>
+  <div id="ebest"></div>
+  <button id="again" class="cta">Tekrar Oyna</button>
+</div>
 
-    <div class="right-pad">
-      <div class="action-controls">
-        <button id="btn-wheelie" class="ctrl-btn action-btn wheelie">TEK TEKER</button>
-        <button id="btn-clutch" class="ctrl-btn action-btn clutch">DEBRİYAJ</button>
-      </div>
-      <div class="pedal-controls">
-        <button id="btn-brake" class="ctrl-btn pedal-btn brake">FREN</button>
-        <button id="btn-gas" class="ctrl-btn pedal-btn gas">GAZ</button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="./game.js?v=7"></script>
+<script type="module" src="game.js"></script>
 </body>
 </html>
