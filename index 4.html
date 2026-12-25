@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Boğaz'ın Gölgesi</title>
+<link rel="stylesheet" href="app.css">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="obj" class="p"></div>
+  <div id="stats" class="p">
+    <div id="tm">05:00</div>
+    <div id="dist"></div>
+    <div id="spd"></div>
+    <div class="row">
+      <select id="q">
+        <option value="low">Düşük</option>
+        <option value="mid" selected>Orta</option>
+        <option value="high">Yüksek</option>
+      </select>
+      <button id="snd">Ses</button>
+      <button id="menuBtn">Menü</button>
+    </div>
+    <div id="badge"></div>
+  </div>
+</div>
+<canvas id="radar" width="120" height="120"></canvas>
+<div id="err"></div>
+<div id="say"></div>
+
+<div id="joy" class="ctl" data-k="joy"><div id="knob"></div></div>
+<button class="btn ctl" data-k="bRun" id="bRun">Koş</button>
+<button class="btn ctl" data-k="bJump" id="bJump">Zıpla</button>
+<button class="btn ctl wide" data-k="bE" id="bE">ETKİLEŞİM (E)</button>
+<button class="btn ctl" data-k="bLeft" id="bLeft">◀</button>
+<button class="btn ctl" data-k="bRight" id="bRight">▶</button>
+<button class="btn ctl big" data-k="bGas" id="bGas">GAZ</button>
+<button class="btn ctl" data-k="bBrake" id="bBrake">FREN</button>
+<button class="btn ctl" data-k="bHand" id="bHand">EL FRENİ</button>
+<button class="btn ctl" data-k="bDrift" id="bDrift">DRİFT</button>
+<button class="btn ctl" data-k="bHorn" id="bHorn">KORNA</button>
+<button class="btn ctl wide" data-k="bExit" id="bExit">İNE (E)</button>
+
+<div id="editBar" class="hide">
+  <div id="editList"></div>
+  <label>Buton boyutu <input type="range" id="eSize" min="52" max="100" step="2"></label>
+  <button id="eReset">Sıfırla</button>
+  <button id="eDone" class="cta2">Bitti</button>
+</div>
+
+<div id="menu" class="scr hide">
+  <div class="big">Menü</div>
+  <button class="cta" id="mResume">Devam Et</button>
+  <button class="cta2" id="mLayout">Kontrol Düzeni</button>
+  <label>Görüş alanı (FOV) <span id="vFov"></span><input type="range" id="sFov" min="35" max="70" step="1"></label>
+  <label>Kamera hassasiyeti <span id="vSens"></span><input type="range" id="sSens" min="0.4" max="2" step="0.1"></label>
+  <label>Buton boyutu <span id="vBtn"></span><input type="range" id="sBtn" min="52" max="100" step="2"></label>
+  <label>Ses seviyesi <span id="vVol"></span><input type="range" id="sVol" min="0" max="1" step="0.05"></label>
+  <button class="cta2" id="mRestart">Yeniden Başlat</button>
+</div>
+
+<div id="load" class="scr">
+  <div class="big">Boğaz'ın Gölgesi</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="lt">Yükleniyor…</div>
+  <button id="go" class="cta hide">BAŞLA</button>
+</div>
+<div id="end" class="scr hide">
+  <div class="big" id="etitle"></div>
+  <div id="etext"></div>
+  <div id="ebest"></div>
+  <button id="again" class="cta">Tekrar Oyna</button>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
