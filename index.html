@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>MT25 Sürüş</title>
+<title>Türkiye Sokakları</title>
 <style>
 :root{color-scheme:light dark}
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -14,16 +14,19 @@ button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;backgrou
 #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#fffc;pointer-events:none}
 #btns{position:fixed;right:16px;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;width:110px}
 #top{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;gap:8px;color:#fff;text-shadow:0 1px 3px #000}
-#panel{position:fixed;inset:70px 10px auto;max-height:60%;overflow:auto;background:#111e;color:#fff;border-radius:12px;padding:12px;touch-action:pan-y}
+#panel{z-index:5;position:fixed;inset:70px 10px auto;max-height:60%;overflow:auto;background:#111e;color:#fff;border-radius:12px;padding:12px;touch-action:pan-y}
 #panel label{display:block;margin:8px 0}
 #panel select,#panel input[type=range]{width:100%}
 #left,#pedals{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;gap:10px}
 #left{left:20px}#pedals{right:140px}
 #left button,#pedals button{width:82px;height:82px;font-size:20px}
 #gas{background:#15803dee}#brake{background:#b91c1cee}
-#speed{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);width:120px;text-align:center;background:#111c;color:#fff;border-radius:14px;padding:6px;font:700 34px system-ui}
+#speed{position:fixed;left:50%;top:calc(86px + env(safe-area-inset-top));transform:translateX(-50%);width:120px;text-align:center;background:#111c;color:#fff;border-radius:14px;padding:6px;font:700 34px system-ui}
 #speed small{font-size:12px;display:block}
 #bar2{height:6px;background:#fff3;border-radius:3px;overflow:hidden}#fill{display:block;height:100%;width:0;background:#fb923c}
+#tools{position:fixed;left:10px;top:calc(40px + env(safe-area-inset-top));display:flex;gap:6px}
+#tools button{padding:8px 10px;font-size:13px}
+.edit{outline:2px dashed #facc15}
 [hidden]{display:none!important}
 </style>
 <script type="importmap">
@@ -44,8 +47,19 @@ button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;backgrou
   <label>Ön teker parçaları <select id="front" multiple></select></label>
   <label>Arka teker parçaları <select id="rear" multiple></select></label>
   <label>Gidon parçaları <select id="bar" multiple></select></label>
-  <label>Model yüklenmediyse seç <input type="file" id="file" accept=".glb"></label>
+  <hr><b>Araba (car.glb)</b>
+  <label>Araba boyu <input type="range" id="clen" min="2.5" max="7" step="0.1" value="4.3"></label>
+  <label>Araba rengi <input type="color" id="ccolor" value="#b91c1c"></label>
+  <label>Boyanacak araba parçaları <select id="cpaint" multiple></select></label>
+  <label><button id="cflip">Arabanın yönünü çevir</button></label>
+  <label>Sürücü gözü yüksekliği <input type="range" id="eyeY" min="0.15" max="0.45" step="0.005" value="0.27"></label>
+  <label>Sürücü gözü ileri/geri <input type="range" id="eyeZ" min="-0.25" max="0.25" step="0.005" value="0"></label>
+  <label>Sürücü gözü sağ/sol <input type="range" id="eyeX" min="-0.2" max="0.2" step="0.005" value="0.08"></label>
+  <label>Motor farı yüksekliği <input type="range" id="farY" min="0.2" max="0.8" step="0.01" value="0.45"></label>
+  <label>Motor farı ileri/geri <input type="range" id="farZ" min="0.1" max="0.6" step="0.01" value="0.36"></label>
+  <hr><label>Model yüklenmediyse seç <input type="file" id="file" accept=".glb"></label>
 </div>
+<div id="tools"><button id="view">1. şahıs</button><button id="lamp">Far</button><button id="night">Gece</button><button id="horn">Korna</button><button id="layout">Düzenle</button><button id="reset">Sıfırla</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="speed" hidden><span id="kmh">0</span><small>km/sa</small><div id="bar2"><i id="fill"></i></div></div>
 <div id="left" hidden><button id="goL">◀</button><button id="goR">▶</button></div>
@@ -56,6 +70,7 @@ button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;backgrou
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 const $ = id => document.getElementById(id);
@@ -69,8 +84,11 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b5e0);
 scene.fog = new THREE.Fog(0x87b5e0, 60, 250);
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2));
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 500);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const hemi = new THREE.HemisphereLight(0xffffff, 0x555555, 1);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(5, 10, 3);
 scene.add(sun);
@@ -99,6 +117,10 @@ const head = new THREE.Group(); torso.add(head); head.position.y = 0.68;
 ball(0.15, HELMET, head);
 part(new THREE.SphereGeometry(0.153,20,10,Math.PI*0.2,Math.PI*0.6,Math.PI*0.36,Math.PI*0.24), mat(0x0b1220), head);
 
+const SKIN = mat(0xd9a679), STRIPE = mat(0xe11d48);
+part(new THREE.CylinderGeometry(0.06,0.065,0.1,12), SKIN, torso).position.y = 0.56;
+part(new THREE.BoxGeometry(0.025,0.38,0.02), STRIPE, torso).position.set(0,0.3,0.125);
+part(new THREE.TorusGeometry(0.15,0.025,8,24).rotateX(Math.PI/2), BOOT, torso).position.y = 0.03;
 const UP = V(0,1,0);
 function stretch(m, a, b){
   const d = b.clone().sub(a), len = d.length();
@@ -196,7 +218,7 @@ function build(){
   };
   const paint = new THREE.Color($('color').value);
   chosen('paint').forEach(i => {
-    const tint = m => { const c = m.clone(); c.color?.copy(paint); c.map = null; return c; };
+    const tint = m => { const c = m.clone(); c.color?.copy(paint); c.map = null; if ('metalness' in c){ c.metalness = 0.5; c.roughness = 0.3; } return c; };
     meshes[i].material = Array.isArray(meshes[i].material) ? meshes[i].material.map(tint) : tint(meshes[i].material);
   });
   pegs.forEach((peg,i) => {
@@ -304,11 +326,14 @@ for (const id of ['wheelie','goL','goR','gas','brake']){
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held[id] = false;
 }
 function setMode(){
-  ['speed','left','pedals','wheelie'].forEach(id => $(id).hidden = !riding);
-  $('joy').hidden = riding;
+  const on = riding || driving;
+  ['speed','left','pedals'].forEach(id => $(id).hidden = !on);
+  $('wheelie').hidden = !riding;
+  $('joy').hidden = on;
+  rider.visible = !driving;
   Object.keys(held).forEach(k => held[k] = false);
   jx = jy = 0; $('knob').style.transform = '';
-  $('mount').textContent = riding ? 'İn' : 'Bin';
+  $('mount').textContent = on ? 'İn' : 'Bin';
 }
 
 renderer.domElement.onpointerdown = e => { lookId = e.pointerId; lookX = e.clientX; };
@@ -316,6 +341,13 @@ renderer.domElement.onpointermove = e => { if (e.pointerId === lookId){ camYaw -
 renderer.domElement.onpointerup = renderer.domElement.onpointercancel = () => lookId = null;
 
 $('mount').onclick = () => {
+  if (driving){
+    if (Math.abs(cspeed) > 1) return $('info').textContent = 'Önce dur.';
+    driving = false; const a = car.rotation.y;
+    rider.position.set(car.position.x + Math.cos(a)*2, 0, car.position.z - Math.sin(a)*2);
+    camYaw = a; return setMode();
+  }
+  if (!riding && carBody && rider.position.distanceTo(car.position) < num('clen')*0.8){ driving = true; camYaw = car.rotation.y; return setMode(); }
   if (!body) return;
   if (!riding){
     if (rider.position.distanceTo(bike.position) > 3) return $('info').textContent = 'Motora yaklaş.';
@@ -329,6 +361,150 @@ $('mount').onclick = () => {
   }
   $('info').textContent = 'Hazır';
 };
+
+// ---------- Şehir ----------
+const solids = [];
+const blocked = (x,z,r) => solids.some(b => x > b[0]-r && x < b[1]+r && z > b[2]-r && z < b[3]+r);
+function canvasTex(w,h,draw){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function slab(w,h,d,material,x,y,z){ const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material); m.position.set(x,y,z); scene.add(m); return m; }
+const flagMat = new THREE.MeshBasicMaterial({side:THREE.DoubleSide, map:canvasTex(300,200,g => {
+  const disc = (x,r,c) => { g.fillStyle = c; g.beginPath(); g.arc(x,100,r,0,7); g.fill(); };
+  g.fillStyle = '#e30a17'; g.fillRect(0,0,300,200);
+  disc(100,50,'#fff'); disc(112,40,'#e30a17');
+  g.fillStyle = '#fff'; g.beginPath();
+  for (let i=0;i<10;i++){ const a = Math.PI + i*Math.PI/5, r = i%2 ? 10 : 26; g.lineTo(165+Math.cos(a)*r, 100+Math.sin(a)*r); }
+  g.fill();
+})});
+const flag = (x,y,z,w=1.5) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w,w*2/3), flagMat); m.position.set(x,y,z); scene.add(m); };
+const SHOPS = [['NECİP DÖNER','#b91c1c'],['SAKS OTELİ','#1e3a8a'],['KARAAT BANKASI','#991b1b'],['KIRAATHANE','#166534'],
+  ['BAKKAL AMCA','#a16207'],['SİMİT FIRINI','#9a3412'],['ECZANE','#b91c1c'],['BERBER','#0f766e']];
+const signs = SHOPS.map(([name,c]) => new THREE.MeshBasicMaterial({map:canvasTex(512,96,g => {
+  g.fillStyle = c; g.fillRect(0,0,512,96); g.fillStyle = '#fff'; g.font = 'bold 52px system-ui';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name,256,50,490);
+})}));
+const walls = ['#e7c9a1','#c9785b','#d8d3c4','#9fb3a5','#d9a441'].map(c => new THREE.MeshStandardMaterial({roughness:0.9, map:canvasTex(256,256,g => {
+  g.fillStyle = c; g.fillRect(0,0,256,256);
+  for (let y=20;y<200;y+=60) for (let x=20;x<240;x+=60){ g.fillStyle = '#f5f0e6'; g.fillRect(x-4,y-4,38,46); g.fillStyle = '#35566e'; g.fillRect(x,y,30,38); }
+  g.fillStyle = '#4a3428'; g.fillRect(20,210,216,46);
+})}));
+grid.visible = false;
+ground.material.color.set(0x8a8578);
+const asphalt = new THREE.MeshStandardMaterial({color:0x3a3d42, roughness:0.95}), curb = new THREE.MeshStandardMaterial({color:0xb9b2a3});
+const paintW = new THREE.MeshBasicMaterial({color:0xe8e8e8});
+slab(12,0.02,220,asphalt,0,0.012,0); slab(100,0.02,12,asphalt,0,0.014,36);
+for (let z=-105; z<=105; z+=7) if (Math.abs(z-36) > 8) slab(0.18,0.01,3,paintW,0,0.03,z);
+let n = 0;
+for (const side of [-1,1]) for (let z=-96; z<=96; z+=12){
+  if (Math.abs(z-36) < 12) continue;
+  const h = 7 + (n*5)%7, x = side*13;
+  slab(3,0.04,12,curb,side*7.5,0.03,z);
+  slab(8,h,10.5,walls[n%walls.length],x,h/2,z);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(7,1.3), signs[n%signs.length]);
+  sign.position.set(side*8.95,3,z); sign.rotation.y = -side*Math.PI/2; scene.add(sign);
+  slab(1.3,0.12,8,signs[n%signs.length],side*8.4,2.2,z);
+  solids.push([x-4, x+4, z-5.25, z+5.25]);
+  if (n%2 === 0){ slab(0.12,5,0.12,curb,side*6.6,2.5,z+6); flag(side*6.6+0.75,4.5,z+6); }
+  n++;
+}
+for (let z=-84; z<=96; z+=24){ slab(17,0.03,0.03,curb,0,6.6,z); for (let x=-6; x<=6; x+=3) flag(x,6.05,z,1.4); }
+
+// ---------- Araba ----------
+const car = new THREE.Group(); car.position.set(-3,0,8); scene.add(car);
+let carSource = null, carBody = null, carWheels = [], cyaw = 0, driving = false, cspeed = 0, csteer = 0;
+const CKEYS = ['clen','ccolor','eyeY','eyeZ','eyeX','farY','farZ'];
+function buildCar(){
+  if (!carSource) return;
+  if (carBody) car.remove(carBody);
+  carBody = new THREE.Group();
+  const model = carSource.clone(true), holder = new THREE.Group(); holder.add(model); carBody.add(holder);
+  holder.rotation.y = cyaw;
+  const sz = new THREE.Box3().setFromObject(holder).getSize(V());
+  holder.scale.setScalar(num('clen')/Math.max(sz.x,sz.z));
+  const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(V());
+  holder.position.set(-c.x,-box.min.y,-c.z);
+  carBody.updateMatrixWorld(true);
+  const meshes = meshList(model), tint = new THREE.Color($('ccolor').value);
+  chosen('cpaint').forEach(i => { const m = [meshes[i].material].flat().map(o => { const k = o.clone(); k.color?.copy(tint); k.map = null; return k; }); meshes[i].material = m.length > 1 ? m : m[0]; });
+  // Teker parçaları konumlarına göre dört köşeye ayrılır
+  const corners = {};
+  meshes.forEach(m => {
+    const name = (m.name+' '+(m.parent?.name||'')).toLowerCase();
+    if (!/wheel|tire|tyre|rim|teker|lastik|jant/.test(name) || /steering|direksiyon|spare|stepne/.test(name)) return;
+    const q = new THREE.Box3().setFromObject(m).getCenter(V());
+    (corners[(q.x>0)+'_'+(q.z>0)] ??= []).push(m);
+  });
+  carWheels = Object.values(corners).map(list => {
+    const b = new THREE.Box3(); list.forEach(m => b.expandByObject(m));
+    const turn = new THREE.Group(), spin = new THREE.Group();
+    b.getCenter(turn.position); turn.add(spin); carBody.add(turn); turn.updateMatrixWorld(true);
+    list.forEach(m => spin.attach(m));
+    return {turn, spin, front:turn.position.z > 0, r:Math.max((b.max.y-b.min.y)/2, 0.1)};
+  });
+  car.add(carBody);
+}
+function setCar(gltf){
+  carSource = gltf.scene;
+  let d = null; try{ d = JSON.parse(localStorage.getItem('car')); }catch(e){}
+  const sz = new THREE.Box3().setFromObject(carSource).getSize(V());
+  cyaw = d?.yaw ?? (sz.x > sz.z ? Math.PI/2 : 0);
+  d?.v.forEach((v,i) => $(CKEYS[i]).value = v);
+  $('cpaint').replaceChildren(...meshList(carSource).map((m,i) => new Option(m.name || 'parça '+i, i, false, !!d?.paint.includes(i))));
+  buildCar(); placeLamps();
+}
+const saveCar = () => { try{ localStorage.setItem('car', JSON.stringify({yaw:cyaw, v:CKEYS.map(k => $(k).value), paint:chosen('cpaint')})); }catch(e){} };
+loader.load('car.glb', setCar, undefined, () => $('info').textContent = 'car.glb bulunamadı.');
+[...CKEYS,'cpaint'].forEach(id => $(id).onchange = () => { if (['clen','ccolor','cpaint'].includes(id)) buildCar(); placeLamps(); saveCar(); });
+$('cflip').onclick = () => { cyaw = (cyaw + Math.PI/2) % (Math.PI*2); buildCar(); saveCar(); };
+
+// ---------- Farlar, gece, kamera, ses ----------
+let lampOn = false, night = false, first = false;
+function makeLamp(parent){
+  const g = new THREE.Group(), light = new THREE.SpotLight(0xfff1c9, 120, 60, 0.5, 0.5, 1.5);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.05,12,8), new THREE.MeshBasicMaterial({color:0xfffbe8}));
+  light.target.position.set(0,-1.2,10); g.add(light, light.target, bulb); g.visible = false; parent.add(g); return g;
+}
+const bikeLamp = makeLamp(lift), carLamp = makeLamp(car);
+function placeLamps(){
+  bikeLamp.position.set(0, num('farY')*num('len'), num('farZ')*num('len') - rearZ);
+  bikeLamp.children[0].position.set(0,0,0);
+  carLamp.position.set(0, num('clen')*0.15, num('clen')*0.51);
+}
+$('lamp').onclick = () => { lampOn = !lampOn; placeLamps(); bikeLamp.visible = carLamp.visible = lampOn; };
+$('night').onclick = () => {
+  night = !night;
+  scene.background.set(night ? 0x0a1022 : 0x87b5e0); scene.fog.color.copy(scene.background);
+  hemi.intensity = night ? 0.15 : 1; sun.intensity = night ? 0.1 : 1.5; scene.environmentIntensity = night ? 0.15 : 1;
+  $('night').textContent = night ? 'Gündüz' : 'Gece';
+};
+$('view').onclick = () => { first = !first; $('view').textContent = first ? '3. şahıs' : '1. şahıs'; };
+let audio = null, engine = null, vol = null;
+function tone(type, f, v){ const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v; o.connect(g).connect(audio.destination); o.start(); return [o,g]; }
+addEventListener('pointerup', () => { if (!audio){ audio = new AudioContext(); [engine,vol] = tone('sawtooth',40,0); } audio.resume(); });
+$('horn').onclick = () => { if (audio) tone('square',420,0.08)[0].stop(audio.currentTime+0.35); };
+
+// ---------- Buton yerleri ----------
+const MOVABLE = ['joy','left','pedals','btns','speed'];
+let editing = false, drag = null;
+function place(id,x,y){ Object.assign($(id).style, {left:x*innerWidth+'px', top:y*innerHeight+'px', right:'auto', bottom:'auto', transform:'none'}); }
+let spots = {}; try{ spots = JSON.parse(localStorage.getItem('spots')) || {}; }catch(e){}
+Object.entries(spots).forEach(([id,p]) => place(id,...p));
+$('layout').onclick = () => {
+  editing = !editing; $('layout').textContent = editing ? 'Bitti' : 'Düzenle';
+  MOVABLE.forEach(id => { $(id).classList.toggle('edit', editing); if (editing) $(id).hidden = false; });
+  if (!editing){ try{ localStorage.setItem('spots', JSON.stringify(spots)); }catch(e){} setMode(); }
+};
+$('reset').onclick = () => { try{ localStorage.removeItem('spots'); }catch(e){} spots = {}; MOVABLE.forEach(id => $(id).removeAttribute('style')); };
+addEventListener('pointerdown', e => {
+  const el = editing && e.target.closest(MOVABLE.map(i => '#'+i).join(','));
+  if (!el) return;
+  e.stopPropagation(); e.preventDefault();
+  const r = el.getBoundingClientRect(); drag = {id:el.id, dx:e.clientX-r.left, dy:e.clientY-r.top};
+}, true);
+addEventListener('pointermove', e => { if (!drag) return; spots[drag.id] = [(e.clientX-drag.dx)/innerWidth, (e.clientY-drag.dy)/innerHeight]; place(drag.id, ...spots[drag.id]); });
+addEventListener('pointerup', () => drag = null);
 
 // ---------- Döngü ----------
 const clock = new THREE.Clock();
@@ -348,8 +524,18 @@ renderer.setAnimationLoop(() => {
   steerAngle = damp(steerAngle, -turn * 0.55/(1 + Math.abs(speed)*0.06), 8, dt);
   bike.rotation.y += speed * Math.tan(steerAngle) / 1.4 * dt * (1 - wheelie*0.6);
   const h = bike.rotation.y;
-  bike.position.x += Math.sin(h)*speed*dt;
-  bike.position.z += Math.cos(h)*speed*dt;
+  const nx = bike.position.x + Math.sin(h)*speed*dt, nz = bike.position.z + Math.cos(h)*speed*dt;
+  if (blocked(nx,nz,0.8)) speed *= -0.25; else bike.position.set(nx,0,nz);
+
+  const cg = driving ? (held.gas ? 1 : 0) - (held.brake ? 1 : 0) : 0;
+  const ct = driving ? (held.goR ? 1 : 0) - (held.goL ? 1 : 0) : 0;
+  cspeed += cg * (cg*cspeed < 0 ? 20 : 8) * dt;
+  cspeed = clamp(cspeed * Math.exp(-(cg ? 0.2 : 1)*dt), -6, 36);
+  csteer = damp(csteer, -ct*0.55/(1 + Math.abs(cspeed)*0.06), 6, dt);
+  car.rotation.y += cspeed*Math.tan(csteer)/2.6*dt;
+  const ch = car.rotation.y, cx = car.position.x + Math.sin(ch)*cspeed*dt, cz = car.position.z + Math.cos(ch)*cspeed*dt;
+  if (blocked(cx,cz,1.4)) cspeed *= -0.25; else car.position.set(cx,0,cz);
+  carWheels.forEach(o => { o.spin.rotation.x += cspeed/o.r*dt; if (o.front) o.turn.rotation.y = csteer; });
   lean.rotation.z = damp(lean.rotation.z, clamp(-steerAngle*speed*0.12, -0.6, 0.6), 6, dt);
   wheelie = damp(wheelie, riding && held.wheelie && speed > 3 ? 0.65 : 0, held.wheelie ? 3 : 6, dt);
   lift.rotation.x = -wheelie;
@@ -360,7 +546,7 @@ renderer.setAnimationLoop(() => {
     wheels.forEach(p => p.rotation.x = wheelAngle);
   }
 
-  if (!riding){
+  if (!riding && !driving){
     const amt = Math.min(1, Math.hypot(jx, jy));
     if (amt > 0.1){
       // Kameraya göre yön; karakter her zaman gittiği yöne bakar
@@ -369,21 +555,38 @@ renderer.setAnimationLoop(() => {
       const face = Math.atan2(dx, dz);
       const diff = Math.atan2(Math.sin(face - rider.rotation.y), Math.cos(face - rider.rotation.y));
       rider.rotation.y += diff * Math.min(1, dt*15);
-      rider.position.x += Math.sin(face)*amt*5*dt;
-      rider.position.z += Math.cos(face)*amt*5*dt;
+      const px = rider.position.x + Math.sin(face)*amt*5*dt, pz = rider.position.z + Math.cos(face)*amt*5*dt;
+      if (!blocked(px,pz,0.3)) rider.position.set(px,0,pz);
       step += dt*11*amt;
     }
     walkPose(step, amt > 0.1 ? amt : 0);
-  } else {
+  } else if (riding) {
     ridePose(steer ? steer.quaternion : new THREE.Quaternion());
-    $('kmh').textContent = Math.round(Math.abs(speed)*3.6);
-    $('fill').style.width = Math.abs(speed)/38*100 + '%';
+  }
+  const v = driving ? cspeed : speed, on = riding || driving;
+  $('kmh').textContent = Math.round(Math.abs(v)*3.6);
+  $('fill').style.width = Math.min(100, Math.abs(v)/38*100) + '%';
+  if (engine){
+    const gear = Math.min(5, Math.floor(Math.abs(v)/7.5)), rev = (Math.abs(v) - gear*7.5)/7.5;
+    engine.frequency.setTargetAtTime(40 + rev*90 + gear*9, audio.currentTime, 0.05);
+    vol.gain.setTargetAtTime(on ? 0.03 : 0, audio.currentTime, 0.1);
   }
 
-  const target = riding ? bike.position : rider.position;
-  if (riding && lookId === null) camYaw += Math.atan2(Math.sin(h-camYaw), Math.cos(h-camYaw)) * Math.min(1, dt*4);
-  camera.position.lerp(V(target.x - Math.sin(camYaw)*5, 2.6, target.z - Math.cos(camYaw)*5), 1 - Math.exp(-10*dt));
-  camera.lookAt(target.x, 1, target.z);
+  const obj = driving ? car : riding ? bike : rider, dir = obj.rotation.y;
+  if (on && lookId === null) camYaw += Math.atan2(Math.sin(dir-camYaw), Math.cos(dir-camYaw)) * Math.min(1, dt*4);
+  head.visible = !(first && !driving);
+  if (first){
+    let eye;
+    if (driving){ const L = num('clen'); eye = car.localToWorld(V(num('eyeX')*L, num('eyeY')*L, num('eyeZ')*L)); }
+    else { scene.updateMatrixWorld(); eye = head.getWorldPosition(V()); eye.x += Math.sin(camYaw)*0.12; eye.z += Math.cos(camYaw)*0.12; }
+    camera.position.copy(eye);
+    camera.lookAt(eye.x + Math.sin(camYaw)*5, eye.y - 0.7, eye.z + Math.cos(camYaw)*5);
+  } else {
+    const d = driving ? 8 : 5;
+    camera.position.lerp(V(obj.position.x - Math.sin(camYaw)*d, driving ? 3.4 : 2.6, obj.position.z - Math.cos(camYaw)*d), 1 - Math.exp(-10*dt));
+    camera.lookAt(obj.position.x, 1, obj.position.z);
+  }
+  const target = obj.position;
   grid.position.set(Math.round(bike.position.x/4)*4, 0.01, Math.round(bike.position.z/4)*4);
   ground.position.set(target.x, 0, target.z);
   renderer.render(scene, camera);
