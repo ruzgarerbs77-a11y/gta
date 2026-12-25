@@ -85,6 +85,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 const $ = id => document.getElementById(id);
@@ -869,7 +870,7 @@ function burnout(dt){
 
 // character.glb (Character Creator ve Mixamo kemikleri)
 let ch = null, bones = {}, rest = [];
-loader.load(localStorage.getItem('chf')||'character.glb', g => {
+loader.load('character.glb', g => {
   const all = []; g.scene.traverse(o => o.isBone && all.push(o));
   const clean = b => b.name.toLowerCase().replace(/cc_base_|mixamorig\d*|_\d+$/g,'').replace(/[^a-z]/g,'');
   const find = (...k) => { for (const n of k){ const b = all.find(o => clean(o) === n); if (b) return b; } };
@@ -953,11 +954,6 @@ const tm = el('', 'position:fixed;z-index:7;left:50%;top:45%;transform:translate
 TR.forEach((n,i) => tm.append(tool(n, () => { trick = i; tmUntil = 0; })));
 let tmUntil = 0; tm.style.display = 'none';
 $('wheelie').addEventListener('pointerdown', () => tmUntil = performance.now()+3500);
-// Egzoz, şapka
-const EX = {Stok:[0x333333,0.04,55], SC:[0xb8bcc2,0.055,70], Akrapovic:[0x6b5b4b,0.07,48]};
-const pipe = new THREE.Mesh(new THREE.CylinderGeometry(1,0.7,1,16).rotateX(Math.PI/2), new THREE.MeshStandardMaterial({metalness:0.9,roughness:0.3})); lift.add(pipe);
-const hat = new THREE.Group(), hm = mat(0x111827);
-const crown = new THREE.Mesh(new THREE.SphereGeometry(0.12,16,8,0,7,0,Math.PI/2), hm), brim = new THREE.Mesh(new THREE.BoxGeometry(0.14,0.015,0.1), hm); brim.position.z = 0.14; hat.add(crown,brim); scene.add(hat);
 // Ses
 let syn = null;
 function sound(on){
@@ -966,7 +962,7 @@ function sound(on){
     const os = ['sawtooth','square','sawtooth'].map(t => { const x = audio.createOscillator(); x.type = t; x.connect(f); x.start(); return x; }); syn = {f,g,os}; }
   vol.gain.cancelScheduledValues(0); vol.gain.value = 0;
   const v = Math.abs(driving ? cspeed : speed), gear = Math.min(5, Math.floor(v/7.5)), rev = held.burn && riding ? 1.3 : (v-gear*7.5)/7.5;
-  const base = (riding ? EX[get('ex')||'Stok'][2] : 40) + rev*80 + gear*7, t = audio.currentTime;
+  const base = (riding ? 55 : 40) + rev*80 + gear*7, t = audio.currentTime;
   [1,0.5,1.51].forEach((k,i) => syn.os[i].frequency.setTargetAtTime(base*k, t, 0.06));
   syn.f.frequency.setTargetAtTime(250+rev*900+(held.gas?500:0), t, 0.08); syn.g.gain.setTargetAtTime(on ? (held.gas||held.burn ? 0.07 : 0.035) : 0, t, 0.1);
 }
@@ -978,7 +974,9 @@ function label(t){ const s = new THREE.Sprite(new THREE.SpriteMaterial({map:canv
 function receive(d){
   if (!d || typeof d.id !== 'string' || ![d.x,d.z,d.h].every(Number.isFinite)) return;
   let f = friends.get(d.id);
-  if (!f || f.mode !== d.m){ if (f) scene.remove(f.g); const g = new THREE.Group(); const src = d.m === 'car' ? carBody : d.m === 'bike' ? body : null; if (src) g.add(src.clone(true)); if (d.m !== 'car'){ const p = new THREE.Mesh(new THREE.CapsuleGeometry(0.25,1,6,12), mat(0x2563eb)); p.position.y = d.m === 'bike' ? 1.1 : 0.8; g.add(p); } g.add(label(String(d.n).slice(0,16))); scene.add(g); f = {g, mode:d.m}; friends.set(d.id,f); }
+  if (!f || f.mode !== d.m){ if (f) scene.remove(f.g); const g = new THREE.Group(); const src = d.m === 'car' ? carBody : d.m === 'bike' ? body : null; if (src) g.add(src.clone(true));  g.add(label(String(d.n).slice(0,16))); scene.add(g); f = {g, mode:d.m}; friends.set(d.id,f); }
+  if (ch && !f.man){ f.man = cloneRig(ch); f.bones = []; f.man.traverse(o => { if (o.isMesh) o.visible = !o.userData.hide; if (o.isBone){ o.scale.setScalar(1); f.bones.push(o); } }); f.g.add(f.man); }
+  if (f.man){ f.man.visible = d.m !== 'car' && !!d.p; if (f.man.visible && d.p.every(Number.isFinite) && d.q?.length === f.bones.length*4){ f.man.position.fromArray(d.p,0); f.man.quaternion.fromArray(d.p,3); f.man.scale.setScalar(d.p[7]); f.bones.forEach((b,i) => b.quaternion.fromArray(d.q,i*4)); } }
   f.name = String(d.n).slice(0,16); f.g.position.set(d.x,0,d.z); f.g.rotation.y = d.h; f.t = performance.now();
 }
 function wire(c, host){ c.on('open', () => { conns.push(c); msg('Arkadaş bağlandı.'); }); c.on('data', d => { receive(d); if (host) conns.forEach(o => o !== c && o.send(d)); }); c.on('close', () => conns = conns.filter(o => o !== c)); }
@@ -992,54 +990,33 @@ async function go(host){
   peer.on('connection', c => wire(c, true));
   peer.on('error', e => msg('Bağlantı hatası: '+e.type));
 }
-net.innerHTML = '<b>Arkadaşınla oyna</b><p><input id="nRoom" placeholder="Oda kodu" maxlength="12" style="-webkit-user-select:text;user-select:text"></p><p><button id="nHost">Oda kur</button> <button id="nJoin">Katıl</button></p><div id="nList"></div>';
-$('nRoom').value = room;
-const code = () => { room = $('nRoom').value.trim().toLowerCase().replace(/[^a-z0-9]/g,''); set('room',room); };
+net.innerHTML = '<b>Arkadaşınla oyna</b><p><input id="nName" placeholder="İsmin" maxlength="16" style="-webkit-user-select:text;user-select:text"></p><p><input id="nRoom" placeholder="Oda kodu" maxlength="12" style="-webkit-user-select:text;user-select:text"></p><p><button id="nHost">Oda kur</button> <button id="nJoin">Katıl</button></p><div id="nList"></div>';
+$('nRoom').value = room; $('nName').value = get('name') || '';
+const code = () => { myName = $('nName').value.trim() || 'Sürücü'; set('name',myName); room = $('nRoom').value.trim().toLowerCase().replace(/[^a-z0-9]/g,''); set('room',room); };
 $('nHost').onclick = () => { code(); go(true); }; $('nJoin').onclick = () => { code(); go(false); };
 $('view').before(tool('Arkadaş', () => net.hidden = !net.hidden));
 const myId = Math.random().toString(36).slice(2);
 setInterval(() => {
   const obj = driving ? car : riding ? bike : rider;
-  conns.forEach(c => c.open && c.send({id:myId, n:myName, x:obj.position.x, z:obj.position.z, h:obj.rotation.y, m:driving?'car':riding?'bike':'walk'}));
+  let pose = {};
+  if (ch && conns.length && !driving){ scene.updateMatrixWorld(); const inv = obj.quaternion.clone().invert(), p = ch.position.clone().sub(obj.position).applyQuaternion(inv), r = inv.clone().multiply(ch.quaternion); const b = []; ch.traverse(o => o.isBone && b.push(...o.quaternion.toArray())); pose = {p:[...p.toArray(), ...r.toArray(), ch.scale.x], q:b}; }
+  conns.forEach(c => c.open && c.send({...pose, id:myId, n:myName, x:obj.position.x, z:obj.position.z, h:obj.rotation.y, m:driving?'car':riding?'bike':'walk'}));
   const rows = [];
   friends.forEach((f,k) => { if (performance.now()-f.t > 5000){ scene.remove(f.g); return friends.delete(k); } const dx = f.g.position.x-obj.position.x, dz = f.g.position.z-obj.position.z, a = Math.atan2(dx,dz)-camYaw;
     rows.push(f.name+' '+['↑','↖','←','↙','↓','↘','→','↗'][((Math.round(a/(Math.PI/4))%8)+8)%8]+' '+Math.round(Math.hypot(dx,dz))+' m'); });
   $('nList').textContent = rows.join(' | ') || 'Henüz kimse yok';
   if (rows.length) msg(rows.join(' | '));
 }, 120);
-// Giriş ekranı
-const start = el(`<h2>Türkiye Sokakları</h2><p>İsim <input id="sName" maxlength="16" style="-webkit-user-select:text;user-select:text"></p>
-<p>Karakter</p><div id="sChar" style="display:flex;gap:8px"></div>
-<p>Mont <input type="color" id="sJ" value="#1f2937"> Şapka <select id="sHat"><option>Yok</option><option>Var</option></select> <input type="color" id="sHc" value="#111827"></p>
-<p>Egzoz <select id="sEx"><option>Stok</option><option>SC</option><option>Akrapovic</option></select></p><button id="sGo">Başla</button>`, 'position:fixed;inset:0;z-index:20;overflow:auto;touch-action:pan-y;background:#0f172a;color:#fff;padding:20px');
-$('sName').value = myName; $('sEx').value = get('ex') || 'Stok'; $('sHat').value = get('hat') || 'Yok'; $('sHc').value = get('hc') || '#111827';
-let pick = get('chf') || 'character.glb';
-['character.glb','character2.glb','character3.glb'].forEach((f,i) => { const b = tool((i+1)+'. karakter', () => { pick = f; [...$('sChar').children].forEach(x => x.style.outline = x === b ? '3px solid #facc15' : ''); }); b.style.cssText = 'flex:1;background:#334155'; if (f === pick) b.style.outline = '3px solid #facc15'; $('sChar').append(b);
-  loader.load(f, g => { const r = new THREE.WebGLRenderer({alpha:true,preserveDrawingBuffer:true}); r.setSize(120,180); const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff,0x444444,3), g.scene);
-    g.scene.traverse(m => { if (m.isMesh && (!m.isSkinnedMesh || /skate|board/i.test(m.name))) m.visible = false; });
-    const bx = new THREE.Box3().setFromObject(g.scene), c = bx.getCenter(V()), h = bx.max.y-bx.min.y, cam = new THREE.PerspectiveCamera(30,2/3,h/100,h*10); cam.position.set(c.x,c.y,c.z+h*2.1); r.render(s,cam);
-    const im = new Image(); im.src = r.domElement.toDataURL(); im.style.width = '100%'; b.prepend(im); r.dispose(); r.forceContextLoss(); }, undefined, () => b.append(' (dosya yok)')); });
-$('sGo').onclick = () => {
-  set('name', $('sName').value.trim() || 'Sürücü'); set('ex',$('sEx').value); set('hat',$('sHat').value); set('hc',$('sHc').value); myName = get('name') || 'Sürücü';
-  JACKET.color.set($('sJ').value);
-  if (pick !== (get('chf') || 'character.glb')){ set('chf',pick); location.reload(); }
-  start.hidden = true;
-};
-$('gear').addEventListener('click', () => start.querySelector('h2').textContent = 'Türkiye Sokakları');
-$('panel').append(tool('Giriş ekranı / mağaza', () => { $('panel').hidden = true; start.hidden = false; }));
 const draw2 = renderer.render;
 renderer.render = (s,c) => {
   const t = performance.now(), l = L(), on = riding || driving;
   tm.style.display = riding && t < tmUntil ? 'flex' : 'none';
   if (riding && held.burn){ if (steer) steer.quaternion.identity(); if (held.gas){ const piv = 0.6, h0 = bike.rotation.y, h1 = h0 + Math.sin(t/160)*0.02; bike.position.x += (Math.sin(h0)-Math.sin(h1))*piv; bike.position.z += (Math.cos(h0)-Math.cos(h1))*piv; bike.rotation.y = h1; lean.rotation.z = Math.sin(t/160)*0.05; } }
-  const e = EX[get('ex')||'Stok']; pipe.material.color.set(e[0]); pipe.scale.set(e[1],e[1],0.45); pipe.position.set(0.14*l/2, 0.22*l, -0.34*l-rearZ);
   cabin.position.set(0, num('clen')*0.27, 0); cabin.visible = driving;
   const n = first && !driving; bones.neck?.scale.setScalar(n ? 0.001 : 1);
   if (n){ camera.translateZ(-0.14); }
   if (camera.near !== (n ? 0.22 : 0.05)){ camera.near = n ? 0.22 : 0.05; camera.updateProjectionMatrix(); }
-  hat.visible = get('hat') === 'Var' && !!ch && rider.visible && !first; hm.color.set(get('hc') || '#111827');
   draw2(s,c);
-  if (ch && hat.visible){ bones.head.getWorldPosition(hat.position); hat.position.y += 0.13; hat.rotation.y = (riding ? bike : rider).rotation.y; }
   sound(on);
 };
 
@@ -1056,29 +1033,9 @@ carMenu = () => {
   const b = tool('', () => { if (riding || driving) return msg('Önce araçtan in.'); const a = rider.rotation.y, x = rider.position.x+Math.cos(a)*2, z = rider.position.z-Math.sin(a)*2; if (blocked(x,z,0.8)) return msg('Açık yola çık.'); bike.position.set(x,0,z); bike.rotation.y = a; speed = 0; carBox.hidden = true; });
   b.style.cssText = 'padding:4px;background:#475569'; b.innerHTML = `<img src="${bikeShot}" style="width:100%;display:block">MT25`; carBox.lastChild?.prepend(b);
 };
-// Dövme ve aksesuarlar
-const opt = (id,label,list) => { const p = document.createElement('p'); p.innerHTML = `${label} <select id="${id}">${list.map(x => `<option>${x}</option>`).join('')}</select>`; $('sGo').before(p); $(id).value = get(id) || list[0]; $(id).onchange = () => { set(id,$(id).value); dress(); }; };
-const wear = {}, item = (name, ...parts) => { const g = new THREE.Group(); parts.forEach(([geo,color,x=0,y=0,z=0]) => { const m = new THREE.Mesh(geo, mat(color)); m.position.set(x,y,z); g.add(m); }); g.visible = false; scene.add(g); wear[name] = g; };
-item('Kask', [new THREE.SphereGeometry(0.16,20,12,0,7,0,2), 0xdc2626]);
-item('Gözlük', [new THREE.BoxGeometry(0.17,0.04,0.02), 0x050505, 0,0.02,0.12]);
-item('Zincir', [new THREE.TorusGeometry(0.1,0.01,8,32).rotateX(1.2), 0xfacc15, 0,0.45,0.08]);
-item('Yelek', [new THREE.CylinderGeometry(0.21,0.18,0.4,20,1,true), 0xf97316, 0,0.28,0], [new THREE.TorusGeometry(0.19,0.012,6,24).rotateX(Math.PI/2), 0xe5e7eb, 0,0.2,0]);
-item('Sırt çantası', [new THREE.BoxGeometry(0.28,0.36,0.14), 0x166534, 0,0.3,-0.21]);
-wear.Yelek.children.forEach(m => m.material.side = THREE.DoubleSide);
-const inks = {Yok:null, Tribal:'〰️', 'Ay yıldız':'☪', Ejderha:'🐉', Gül:'🌹', Kurt:'🐺'};
-const sleeves = [0,1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,20,1,true), new THREE.MeshBasicMaterial({transparent:true, depthWrite:false})); scene.add(m); return m; });
-function dress(){
-  const ink = inks[get('tat')];
-  sleeves.forEach(m => { m.material.map?.dispose(); m.material.map = ink ? canvasTex(256,128,g => { g.font = '56px system-ui'; g.fillStyle = '#10231f'; g.textBaseline = 'middle'; for (let x=8;x<256;x+=85) g.fillText(ink,x,64); }) : null; m.material.needsUpdate = true; m.userData.on = !!ink; });
-}
-opt('tat','Dövme (kol)',Object.keys(inks));
-const slots = {head:['Yok','Kask','Gözlük'], neck:['Yok','Zincir'], top:['Yok','Yelek'], back:['Yok','Sırt çantası']};
-opt('head','Baş',slots.head); opt('neck','Boyun',slots.neck); opt('top','Üst',slots.top); opt('back','Sırt',slots.back);
-dress();
 // Hava
-const box = el(`<summary>Hava ve oyun</summary><label>Hava <select id="wx"><option>Açık</option><option>Yağmur</option><option>Kar</option><option>Sis</option><option>Fırtına</option></select></label>
-<label>Saat <select id="hr"><option>Öğle</option><option>Sabah</option><option>Gün batımı</option><option>Gece</option></select></label>
-<label><input type="checkbox" id="traf" checked> Trafik</label><label><input type="checkbox" id="gold" checked> Altın toplama</label>`, '', $('panel'));
+const box = el(`<summary>Hava</summary><label>Hava <select id="wx"><option>Açık</option><option>Yağmur</option><option>Kar</option><option>Sis</option><option>Fırtına</option></select></label>
+<label>Saat <select id="hr"><option>Öğle</option><option>Sabah</option><option>Gün batımı</option><option>Gece</option></select></label>`, '', $('panel'));
 const N = 1800, drops = new Float32Array(N*6), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(drops,3));
 const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color:0xaac4e8, transparent:true, opacity:0.6}));
 const sg = new THREE.BufferGeometry(), flakes = new Float32Array(N*3); sg.setAttribute('position', new THREE.BufferAttribute(flakes,3));
@@ -1099,46 +1056,17 @@ function weather(){
 }
 $('wx').value = get('wx') || 'Açık'; $('hr').value = get('hr') || 'Öğle'; $('wx').onchange = $('hr').onchange = weather;
 $('night').hidden = true; weather();
-// NOS, trafik, altın
-const nos = act('nosB','NOS','116px'); nos.style.right = '390px'; nos.style.background = '#1d4ed8ee';
-nos.onpointerdown = e => { nos.setPointerCapture(e.pointerId); held.nos = true; }; nos.onpointerup = nos.onpointercancel = nos.onlostpointercapture = () => held.nos = false;
-const traffic = Array.from({length:6}, (_,i) => { const g = new THREE.Group(), c = [0xef4444,0xfacc15,0xf8fafc,0x3b82f6][i%4];
-  [[1.8,0.6,4,0,0.65,0,c],[1.6,0.55,2,0,1.2,-0.2,0x1e293b],[1.9,0.45,0.7,0,0.3,1.3,0x111111],[1.9,0.45,0.7,0,0.3,-1.3,0x111111]].forEach(([w,h,d,x,y,z,col]) => { const m = new THREE.Mesh(BOX, std(col)); m.scale.set(w,h,d); m.position.set(x,y,z); g.add(m); });
-  g.userData = {lane:(i%2 ? -3 : 3), s:(i%2 ? -9 : 9), z:i*35-90}; scene.add(g); return g; });
-const coinGeo = new THREE.CylinderGeometry(0.45,0.45,0.08,20).rotateX(Math.PI/2), coinMat = new THREE.MeshStandardMaterial({color:0xfbbf24, metalness:0.8, roughness:0.3});
-let score = +get('score') || 0;
-const hud = el('', 'position:fixed;left:12px;bottom:calc(6px + env(safe-area-inset-bottom));font:700 16px system-ui;text-shadow:0 1px 3px #000;pointer-events:none');
-const coins = Array.from({length:12}, () => { const m = new THREE.Mesh(coinGeo, coinMat); m.position.y = -10; scene.add(m); return m; });
 const draw3 = renderer.render; let was = performance.now(), flash = 0;
 renderer.render = (s,c) => {
   const t = performance.now(), dt = Math.min((t-was)/1000,0.05); was = t;
-  const obj = driving ? car : riding ? bike : rider, p = obj.position, w = $('wx').value;
-  nos.hidden = !(riding || driving);
-  if (held.nos){ if (riding) speed = Math.min(52, speed+25*dt); if (driving) cspeed = Math.min(50, cspeed+22*dt); }
   if (rain.visible || snow.visible){
     seeds.forEach((q,i) => { q[1] -= (snow.visible ? 1.3 : 16)*dt; if (q[1] < 0) q[1] += 14;
       const x = c.position.x+q[0] + (snow.visible ? Math.sin(t/900+i)*0.4 : 0), y = q[1], z = c.position.z+q[2];
       if (snow.visible) flakes.set([x,y,z], i*3); else drops.set([x,y,z,x,y+0.45,z], i*6); });
     (snow.visible ? sg : geo).attributes.position.needsUpdate = true;
   }
-  if (w === 'Fırtına'){ if (Math.random() < dt/7) flash = 1; flash = Math.max(0, flash-dt*4); renderer.toneMappingExposure = 1+flash*2.5; } else renderer.toneMappingExposure = 1;
-  const road = Math.round(p.x/60)*60;
-  traffic.forEach(g => { const u = g.userData; g.visible = $('traf').checked; if (!g.visible) return;
-    const x = road+u.lane, ahead = p.z-u.z; const near = Math.abs(x-p.x) < 2.5 && Math.abs(ahead) < 6 && ahead*u.s > 0;
-    if (!near) u.z += u.s*dt; if (u.z-p.z > 110) u.z -= 220; if (u.z-p.z < -110) u.z += 220;
-    g.position.set(x,0,u.z); g.rotation.y = u.s > 0 ? 0 : Math.PI;
-    if (Math.abs(x-p.x) < 1.6 && Math.abs(u.z-p.z) < 2.6){ if (riding) speed *= -0.2; if (driving) cspeed *= -0.2; } });
-  coins.forEach(m => { m.visible = $('gold').checked; m.rotation.y += dt*3;
-    if (m.position.y < 0 || m.position.distanceTo(p) > 140) m.position.set(Math.round(p.x/60)*60 + Math.random()*8-4, 1, p.z+Math.random()*160-80);
-    if (m.visible && Math.hypot(m.position.x-p.x, m.position.z-p.z) < 1.5){ set('score', ++score); m.position.y = -10; } });
-  hud.textContent = $('gold').checked ? '🪙 '+score : '';
+  if ($('wx').value === 'Fırtına'){ if (Math.random() < dt/7) flash = 1; flash = Math.max(0, flash-dt*4); renderer.toneMappingExposure = 1+flash*2.5; } else renderer.toneMappingExposure = 1;
   draw3(s,c);
-  const on = rider.visible && !!ch, q = torso.getWorldQuaternion(new THREE.Quaternion()), k = rider.getWorldScale(V()).y;
-  Object.entries(wear).forEach(([name,g]) => { const slot = Object.keys(slots).find(x => slots[x].includes(name)); const headItem = slot === 'head';
-    g.visible = on && get(slot) === name && !(first && headItem); if (!g.visible) return;
-    if (headItem){ bones.head.getWorldPosition(g.position); g.position.y += 0.07*k; } else torso.getWorldPosition(g.position);
-    g.quaternion.copy(headItem ? rider.getWorldQuaternion(new THREE.Quaternion()) : q); g.scale.setScalar(k); });
-  sleeves.forEach((m,i) => { m.visible = on && m.userData.on; if (!m.visible) return; const [, , , , fore, hand] = bones.sides[i]; const a = wp(fore), b = wp(hand); stretch(m, a.clone().lerp(b,0.15), a.clone().lerp(b,0.85)); m.scale.x = m.scale.z = 0.045*k; });
 };
 }
 </script>
