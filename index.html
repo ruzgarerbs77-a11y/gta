@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Yamaha MT-25 FPS Rider</title>
-  <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
     {
       "imports": {
@@ -13,9 +12,368 @@
       }
     }
   </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0d10;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fff;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #rotate-warning {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #0b0d10;
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    @media screen and (orientation: portrait) {
+      #rotate-warning {
+        display: flex;
+      }
+    }
+
+    .phone-icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+      animation: rotateAnim 1.6s infinite ease-in-out;
+    }
+
+    @keyframes rotateAnim {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-90deg); }
+    }
+
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, #1b222c 0%, #090b0e 100%);
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .start-card {
+      background: rgba(20, 24, 32, 0.92);
+      border: 1px solid rgba(0, 168, 255, 0.4);
+      border-radius: 16px;
+      padding: 24px 32px;
+      text-align: center;
+      width: min(90vw, 400px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
+    }
+
+    .start-card h1 {
+      font-size: 28px;
+      letter-spacing: 2px;
+    }
+
+    .start-card h1 span {
+      color: #00a8ff;
+    }
+
+    .subtitle {
+      font-size: 12px;
+      color: #8b9bb4;
+      letter-spacing: 3px;
+      margin-bottom: 18px;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      height: 8px;
+      background: #11151c;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+
+    #progress-bar {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #00a8ff, #00e5ff);
+      transition: width 0.2s;
+    }
+
+    #loading-text {
+      font-size: 13px;
+      color: #a8b5c8;
+      margin-bottom: 18px;
+    }
+
+    #start-btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 10px;
+      background: #00a8ff;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+    }
+
+    #start-btn:disabled {
+      background: #2c3545;
+      color: #6c7a91;
+    }
+
+    #visor-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.75);
+      z-index: 10;
+    }
+
+    #wheelie-alert {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 59, 48, 0.85);
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 13px;
+      display: none;
+      z-index: 30;
+    }
+
+    #top-bar {
+      position: fixed;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .stat-pill {
+      background: rgba(12, 16, 22, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .stat-pill span {
+      color: #00e5ff;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .mini-btn {
+      background: rgba(15, 20, 28, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    #hud {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 240px;
+      background: rgba(10, 14, 20, 0.85);
+      border: 1.5px solid rgba(0, 168, 255, 0.4);
+      border-radius: 12px;
+      padding: 8px 12px;
+      z-index: 35;
+      pointer-events: none;
+    }
+
+    .rpm-container {
+      position: relative;
+      width: 100%;
+      height: 8px;
+      background: #1b222e;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+
+    #rpm-bar {
+      width: 12%;
+      height: 100%;
+      background: linear-gradient(90deg, #00e5ff, #00ff88, #ffaa00, #ff2a2a);
+    }
+
+    #shift-light {
+      position: absolute;
+      right: 4px;
+      top: -2px;
+      font-size: 8px;
+      font-weight: 900;
+      color: #ff2a2a;
+      display: none;
+    }
+
+    .hud-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .gear-box, .speed-box, .status-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .label, .unit {
+      font-size: 9px;
+      color: #8b9bb4;
+      font-weight: 700;
+    }
+
+    #gear-val {
+      font-size: 22px;
+      font-weight: 900;
+      color: #00e5ff;
+    }
+
+    #speed-val {
+      font-size: 30px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    #rpm-val {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    #clutch-badge {
+      margin-top: 2px;
+      font-size: 8px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: #ff9500;
+      color: #000;
+      font-weight: 800;
+      opacity: 0.25;
+    }
+
+    #clutch-badge.active {
+      opacity: 1;
+    }
+
+    #controls {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 45;
+      pointer-events: none;
+    }
+
+    .left-pad, .right-pad {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .gear-controls, .steer-controls, .action-controls, .pedal-controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    .ctrl-btn {
+      background: rgba(20, 26, 36, 0.7);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      border-radius: 12px;
+      font-weight: 800;
+      backdrop-filter: blur(4px);
+    }
+
+    .ctrl-btn:active, .ctrl-btn.pressed {
+      background: rgba(0, 168, 255, 0.6);
+      border-color: #00e5ff;
+      transform: scale(0.95);
+    }
+
+    .small-btn {
+      padding: 8px 12px;
+      font-size: 11px;
+    }
+
+    .steer-btn {
+      width: 68px;
+      height: 62px;
+      font-size: 22px;
+    }
+
+    .action-btn {
+      padding: 10px 12px;
+      font-size: 11px;
+    }
+
+    .action-btn.wheelie {
+      border-color: rgba(0, 229, 255, 0.55);
+    }
+
+    .action-btn.clutch {
+      border-color: rgba(255, 149, 0, 0.55);
+    }
+
+    .pedal-btn {
+      width: 72px;
+      height: 68px;
+      font-size: 14px;
+    }
+
+    .pedal-btn.gas {
+      border-color: rgba(52, 199, 89, 0.65);
+    }
+
+    .pedal-btn.brake {
+      border-color: rgba(255, 59, 48, 0.65);
+    }
+  </style>
 </head>
 <body>
-  <!-- Dikey Ekran Uyarısı -->
   <div id="rotate-warning">
     <div class="rotate-box">
       <div class="phone-icon">📱</div>
@@ -24,7 +382,6 @@
     </div>
   </div>
 
-  <!-- Yükleme ve Başlangıç Ekranı -->
   <div id="start-screen">
     <div class="start-card">
       <h1>YAMAHA <span>MT-25</span></h1>
@@ -37,7 +394,6 @@
     </div>
   </div>
 
-  <!-- Üst Menü ve Skor -->
   <div id="top-bar">
     <div class="stat-pill">TEK TEKER: <span id="wheelie-score">0</span></div>
     <div class="top-actions">
@@ -47,11 +403,9 @@
     </div>
   </div>
 
-  <!-- Kask Vizörü & Hız Efekti -->
   <div id="visor-overlay"></div>
   <div id="wheelie-alert">DİKKAT! ÇOK YATTIN</div>
 
-  <!-- Dijital LCD Gösterge Paneli (HUD) -->
   <div id="hud">
     <div class="rpm-container">
       <div id="rpm-bar"></div>
@@ -74,9 +428,7 @@
     </div>
   </div>
 
-  <!-- Mobil Dokunmatik Kontroller -->
   <div id="controls">
-    <!-- Sol Taraf: Yön & Vites -->
     <div class="left-pad">
       <div class="gear-controls">
         <button id="btn-gear-up" class="ctrl-btn small-btn">VİTES +</button>
@@ -88,7 +440,6 @@
       </div>
     </div>
 
-    <!-- Sağ Taraf: Tek Teker, Debriyaj, Fren, Gaz -->
     <div class="right-pad">
       <div class="action-controls">
         <button id="btn-wheelie" class="ctrl-btn action-btn wheelie">TEK TEKER</button>
