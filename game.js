@@ -1,5 +1,23 @@
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const loadingText = document.getElementById('loading-text');
+const progressBar = document.getElementById('progress-bar');
+const startBtn = document.getElementById('start-btn');
+
+// Link filtresinin URL yolunu kesmemesi için parçalı import
+const cdnHost = 'https://' + 'esm.sh/';
+const pkgName = 'three@0.160.0';
+
+let THREE, GLTFLoader;
+
+try {
+  loadingText.textContent = '3D Motor kütüphanesi indiriliyor...';
+  THREE = await import(cdnHost + pkgName);
+  const loaderMod = await import(cdnHost + pkgName + '/examples/jsm/loaders/GLTFLoader.js');
+  GLTFLoader = loaderMod.GLTFLoader;
+} catch (err) {
+  loadingText.style.color = '#ff4d4d';
+  loadingText.textContent = 'Kütüphane hatası: ' + err.message;
+  throw err;
+}
 
 // --- SAHNE VE RENDERER KURULUMU ---
 const scene = new THREE.Scene();
@@ -29,10 +47,10 @@ headlight.position.set(0, 0.95, -0.6);
 headlight.target.position.set(0, 0.4, -15);
 
 // --- MOTOSİKLET GRUPLARI ---
-const bikeRoot = new THREE.Group();       // Konum & Yön (Yaw)
-const bikePitch = new THREE.Group();      // Tek Teker (Wheelie)
-const bikeRoll = new THREE.Group();       // Viraj Yatışı (Lean)
-const handlebarGroup = new THREE.Group(); // Gidon + Sürücü Kolları
+const bikeRoot = new THREE.Group();
+const bikePitch = new THREE.Group();
+const bikeRoll = new THREE.Group();
+const handlebarGroup = new THREE.Group();
 
 bikeRoot.add(bikePitch);
 bikePitch.add(bikeRoll);
@@ -42,7 +60,7 @@ bikeRoll.add(headlight);
 bikeRoll.add(headlight.target);
 scene.add(bikeRoot);
 
-// FPS Kask Kamera Konumu (MT-25 Kokpit Hizası)
+// FPS Kask Kamera Konumu
 camera.position.set(0, 1.28, 0.18);
 camera.rotation.set(-0.14, 0, 0);
 
@@ -52,32 +70,28 @@ function createRiderArms() {
   const gloveMat = new THREE.MeshStandardMaterial({ color: 0x0d0e11, roughness: 0.4, metalness: 0.3 });
   const armorMat = new THREE.MeshStandardMaterial({ color: 0x00a8ff, roughness: 0.3, metalness: 0.6 });
 
-  const sides = [-1, 1]; // -1 Sol, +1 Sağ
+  const sides = [-1, 1];
   const arms = {};
 
   sides.forEach((side) => {
     const armGroup = new THREE.Group();
 
-    // Ön Kol (Deri Ceket Kolu)
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.36, 12), jacketMat);
     forearm.rotation.x = Math.PI / 2.6;
     forearm.rotation.z = side * 0.18;
     forearm.position.set(side * 0.25, 0.96, -0.14);
     armGroup.add(forearm);
 
-    // Eldiven Bilek & Avuç
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.045, 0.09), gloveMat);
     hand.position.set(side * 0.31, 1.03, -0.31);
     hand.rotation.y = -side * 0.15;
     armGroup.add(hand);
 
-    // Parmaklar (Elciği Kavrayan)
     const fingers = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.075, 10), gloveMat);
     fingers.rotation.z = Math.PI / 2;
     fingers.position.set(side * 0.31, 1.02, -0.34);
     armGroup.add(fingers);
 
-    // Eldiven Üstü Mavi Koruma
     const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.015, 0.03), armorMat);
     knuckle.position.set(side * 0.31, 1.055, -0.31);
     armGroup.add(knuckle);
@@ -90,16 +104,13 @@ function createRiderArms() {
 }
 const riderArms = createRiderArms();
 
-// --- MODEL YÜKLEME (HATA YAKALAMA + OTOMATİK İSİM KONTROLÜ) ---
+// --- MODEL YÜKLEME ---
 const manager = new THREE.LoadingManager();
-const progressBar = document.getElementById('progress-bar');
-const loadingText = document.getElementById('loading-text');
-const startBtn = document.getElementById('start-btn');
 
 manager.onProgress = (url, loaded, total) => {
   const pct = Math.round((loaded / total) * 100);
   progressBar.style.width = `${pct}%`;
-  loadingText.textContent = `Yükleniyor... %${pct}`;
+  loadingText.textContent = `Modeller yükleniyor... %${pct}`;
 };
 
 manager.onLoad = () => {
@@ -110,7 +121,7 @@ manager.onLoad = () => {
 
 manager.onError = (url) => {
   loadingText.style.color = '#ff4d4d';
-  loadingText.textContent = `Dosya bulunamadı: ${url} (GitHub'daki dosya adını kontrol et)`;
+  loadingText.textContent = `Dosya bulunamadı: ${url}`;
 };
 
 const loader = new GLTFLoader(manager);
@@ -120,9 +131,7 @@ let trackBounds = new THREE.Box3();
 loader.load('./race_track_south_loop.glb', (gltf) => {
   const track = gltf.scene;
   track.traverse((child) => {
-    if (child.isMesh) {
-      child.receiveShadow = true;
-    }
+    if (child.isMesh) child.receiveShadow = true;
   });
   scene.add(track);
   trackBounds.setFromObject(track);
@@ -131,7 +140,7 @@ loader.load('./race_track_south_loop.glb', (gltf) => {
   bikeRoot.position.set(center.x, 0.02, center.z);
 });
 
-// 2. Yamaha MT-25 Yükleme (Önce mt25.glb dener, yoksa mt25-v2.glb yükler)
+// 2. Yamaha MT-25 Yükleme (mt25.glb veya mt25-v2.glb)
 function setupBikeModel(gltf) {
   const bike = gltf.scene;
   const box = new THREE.Box3().setFromObject(bike);
@@ -140,9 +149,7 @@ function setupBikeModel(gltf) {
   const scale = 2.09 / maxDim;
   bike.scale.setScalar(scale);
 
-  if (size.x > size.z) {
-    bike.rotation.y = Math.PI / 2;
-  }
+  if (size.x > size.z) bike.rotation.y = Math.PI / 2;
 
   const scaledBox = new THREE.Box3().setFromObject(bike);
   const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
@@ -210,7 +217,6 @@ function updateEngineSound(rpm, isLimiter) {
   osc2.frequency.setTargetAtTime(baseFreq * 1.5, audioCtx.currentTime, 0.03);
   filterNode.frequency.setTargetAtTime(220 + (rpm / 12500) * 950, audioCtx.currentTime, 0.03);
 
-  // Devir kesici (rat-tat-tat) efekti
   if (isLimiter) {
     const cut = Math.sin(performance.now() * 0.06) > 0 ? 0.14 : 0.01;
     gainNode.gain.setTargetAtTime(cut, audioCtx.currentTime, 0.01);
@@ -219,13 +225,13 @@ function updateEngineSound(rpm, isLimiter) {
   }
 }
 
-// --- OYUN DURUMU VE FİZİK DEĞİŞKENLERİ ---
+// --- OYUN DURUMU VE FİZİK ---
 const state = {
-  speed: 0,           // m/s
-  rpm: 1500,          // 1500 - 12500
-  gear: 1,            // 1 - 6
+  speed: 0,
+  rpm: 1500,
+  gear: 1,
   autoGear: true,
-  steer: 0,           // -1 .. 1
+  steer: 0,
   rollAngle: 0,
   wheelieAngle: 0,
   wheelieScore: 0,
@@ -240,9 +246,8 @@ const state = {
   }
 };
 
-const gearMaxSpeeds = [0, 52, 84, 115, 142, 165, 185]; // km/h
+const gearMaxSpeeds = [0, 52, 84, 115, 142, 165, 185];
 
-// --- ÇOKLU DOKUNMATİK VE KLAVYE KONTROLLERİ ---
 function bindHoldButton(id, inputKey) {
   const el = document.getElementById(id);
   const start = (e) => {
@@ -270,7 +275,6 @@ bindHoldButton('btn-right', 'right');
 bindHoldButton('btn-clutch', 'clutch');
 bindHoldButton('btn-wheelie', 'wheelie');
 
-// Vites ve Üst Menü Butonları
 document.getElementById('btn-gear-up').addEventListener('click', () => {
   if (state.gear < 6) state.gear++;
 });
@@ -312,25 +316,6 @@ document.getElementById('reset-btn').addEventListener('click', () => {
   state.wheelieAngle = 0;
 });
 
-// Klavye Desteği (Bilgisayardan test edilirse diye)
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyW' || e.code === 'ArrowUp') state.inputs.gas = true;
-  if (e.code === 'KeyS' || e.code === 'ArrowDown') state.inputs.brake = true;
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') state.inputs.left = true;
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') state.inputs.right = true;
-  if (e.code === 'KeyC') state.inputs.clutch = true;
-  if (e.code === 'ShiftLeft') state.inputs.wheelie = true;
-});
-window.addEventListener('keyup', (e) => {
-  if (e.code === 'KeyW' || e.code === 'ArrowUp') state.inputs.gas = false;
-  if (e.code === 'KeyS' || e.code === 'ArrowDown') state.inputs.brake = false;
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') state.inputs.left = false;
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') state.inputs.right = false;
-  if (e.code === 'KeyC') state.inputs.clutch = false;
-  if (e.code === 'ShiftLeft') state.inputs.wheelie = false;
-});
-
-// Başlat Butonu
 startBtn.addEventListener('click', () => {
   initAudio();
   document.getElementById('start-screen').style.display = 'none';
@@ -339,7 +324,6 @@ startBtn.addEventListener('click', () => {
   }
 });
 
-// --- HUD ELEMENTLERİ ---
 const speedValEl = document.getElementById('speed-val');
 const rpmValEl = document.getElementById('rpm-val');
 const gearValEl = document.getElementById('gear-val');
@@ -349,7 +333,6 @@ const clutchBadgeEl = document.getElementById('clutch-badge');
 const wheelieScoreEl = document.getElementById('wheelie-score');
 const wheelieAlertEl = document.getElementById('wheelie-alert');
 
-// --- ANA OYUN DÖNGÜSÜ ---
 const clock = new THREE.Clock();
 
 function animate() {
@@ -359,13 +342,11 @@ function animate() {
   const kmh = state.speed * 3.6;
   const maxGearKmh = gearMaxSpeeds[state.gear];
 
-  // Otomatik Vites Geçişi
   if (state.autoGear && !state.inputs.clutch) {
     if (kmh > maxGearKmh * 0.92 && state.gear < 6) state.gear++;
     if (kmh < gearMaxSpeeds[state.gear - 1] * 0.75 && state.gear > 1) state.gear--;
   }
 
-  // Debriyaj ve Gaz Fiziği
   if (state.inputs.clutch) {
     clutchBadgeEl.classList.add('active');
     if (state.inputs.gas) {
@@ -398,7 +379,6 @@ function animate() {
   const isLimiter = state.rpm >= 12350;
   updateEngineSound(state.rpm, isLimiter);
 
-  // Yönlendirme ve Viraj Yatışı (Roll/Lean)
   const targetSteer = (state.inputs.left ? 1 : 0) - (state.inputs.right ? 1 : 0);
   state.steer += (targetSteer - state.steer) * 8 * dt;
 
@@ -411,12 +391,10 @@ function animate() {
   state.rollAngle += (targetRoll - state.rollAngle) * 7 * dt;
   bikeRoll.rotation.z = state.rollAngle;
 
-  // Gidon ve Sürücü Kolları Animasyonu
   handlebarGroup.rotation.y = state.steer * 0.16;
   riderArms.right.hand.rotation.x = state.inputs.gas ? -0.25 : 0;
   riderArms.left.fingers.position.z = state.inputs.clutch ? -0.325 : -0.34;
 
-  // Tek Teker (Wheelie) Mekaniği
   if (state.inputs.wheelie && kmh > 18) {
     state.wheelieAngle += 0.75 * dt;
   } else {
@@ -431,7 +409,6 @@ function animate() {
   }
   wheelieAlertEl.style.display = state.wheelieAngle > 0.52 ? 'block' : 'none';
 
-  // İleri Hareket ve Pist Sınır Kontrolü
   const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), bikeRoot.rotation.y);
   bikeRoot.position.addScaledVector(forward, state.speed * dt);
 
@@ -449,7 +426,6 @@ function animate() {
     }
   }
 
-  // Hıza Göre Dinamik FOV (75 -> 96) ve Hafif Titreşim
   const targetFov = 75 + (kmh / 185) * 21;
   camera.fov += (targetFov - camera.fov) * 6 * dt;
   camera.updateProjectionMatrix();
@@ -457,7 +433,6 @@ function animate() {
   const shake = (kmh / 185) * 0.004;
   camera.position.y = 1.28 + (Math.random() - 0.5) * shake;
 
-  // HUD Güncelleme
   speedValEl.textContent = Math.round(kmh);
   rpmValEl.textContent = Math.round(state.rpm);
   gearValEl.textContent = state.gear;
