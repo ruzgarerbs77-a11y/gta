@@ -17,6 +17,14 @@ button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;backgrou
 #panel{position:fixed;inset:70px 10px auto;max-height:60%;overflow:auto;background:#111e;color:#fff;border-radius:12px;padding:12px;touch-action:pan-y}
 #panel label{display:block;margin:8px 0}
 #panel select,#panel input[type=range]{width:100%}
+#left,#pedals{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;gap:10px}
+#left{left:20px}#pedals{right:140px}
+#left button,#pedals button{width:82px;height:82px;font-size:20px}
+#gas{background:#15803dee}#brake{background:#b91c1cee}
+#speed{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);width:120px;text-align:center;background:#111c;color:#fff;border-radius:14px;padding:6px;font:700 34px system-ui}
+#speed small{font-size:12px;display:block}
+#bar2{height:6px;background:#fff3;border-radius:3px;overflow:hidden}#fill{display:block;height:100%;width:0;background:#fb923c}
+[hidden]{display:none!important}
 </style>
 <script type="importmap">
 {"imports":{
@@ -29,7 +37,9 @@ button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;backgrou
 <div id="top"><span id="info">mt25.glb yükleniyor...</span><button id="gear">Ayar</button></div>
 <div id="panel" hidden>
   <label>Motor boyu <input type="range" id="len" min="1" max="4" step="0.05" value="2"></label>
-  <label>Sele yüksekliği <input type="range" id="seat" min="0.3" max="1.5" step="0.02" value="0.8"></label>
+  <label>Motor rengi <input type="color" id="color" value="#1d4ed8"></label>
+  <label>Boyanacak parçalar <select id="paint" multiple></select></label>
+  <div id="sliders"></div>
   <label><button id="flip">Motorun yönünü çevir</button></label>
   <label>Ön teker parçaları <select id="front" multiple></select></label>
   <label>Arka teker parçaları <select id="rear" multiple></select></label>
@@ -37,7 +47,10 @@ button{font:600 15px system-ui;border:0;border-radius:12px;padding:12px;backgrou
   <label>Model yüklenmediyse seç <input type="file" id="file" accept=".glb"></label>
 </div>
 <div id="joy"><div id="knob"></div></div>
-<div id="btns"><button id="wheelie">Tek teker</button><button id="mount">Bin</button></div>
+<div id="speed" hidden><span id="kmh">0</span><small>km/sa</small><div id="bar2"><i id="fill"></i></div></div>
+<div id="left" hidden><button id="goL">◀</button><button id="goR">▶</button></div>
+<div id="pedals" hidden><button id="brake">Fren</button><button id="gas">Gaz</button></div>
+<div id="btns"><button id="wheelie" hidden>Tek teker</button><button id="mount">Bin</button></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -69,30 +82,81 @@ scene.add(ground, grid);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
-// ---------- Karakter (ön yüzü +Z) ----------
-function makeRider(){
-  const g = new THREE.Group();
-  const mat = c => new THREE.MeshLambertMaterial({color:c});
-  const box = (w,h,d,c,x,y,z,parent=g) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat(c)); m.position.set(x,y,z); parent.add(m); return m; };
-  const limb = (x,y,len,w,c) => { const p = new THREE.Group(); p.position.set(x,y,0); g.add(p); box(w,len,w,c,0,-len/2,0,p); return p; };
-  const torso = new THREE.Group(); torso.position.y = 0.85; g.add(torso);
-  box(0.42,0.6,0.24,0xc0392b,0,0.3,0,torso);
-  box(0.26,0.26,0.26,0xe0ac82,0,0.75,0,torso);
-  box(0.06,0.06,0.08,0xc98f66,0,0.74,0.16,torso); // burun: ön tarafı gösterir
-  box(0.28,0.1,0.28,0x222222,0,0.92,0,torso);
-  g.parts = {torso, legs:[limb(-0.11,0.85,0.85,0.17,0x2c3e70), limb(0.11,0.85,0.85,0.17,0x2c3e70)],
-    arms:[limb(-0.29,1.4,0.6,0.12,0xc0392b), limb(0.29,1.4,0.6,0.12,0xc0392b)]};
-  return g;
+// ---------- Binici (ön yüzü +Z, iki kemikli IK) ----------
+const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:0.7});
+const JACKET = mat(0x1f2937), PANTS = mat(0x27406b), BOOT = mat(0x111111), GLOVE = mat(0x222222), HELMET = mat(0xdc2626);
+const rider = new THREE.Group();
+function part(geo, material, parent=rider){ const m = new THREE.Mesh(geo, material); parent.add(m); return m; }
+const tube = (r1, r2, m) => part(new THREE.CylinderGeometry(r2, r1, 1, 12), m);
+const ball = (r, m, parent) => part(new THREE.SphereGeometry(r, 16, 12), m, parent);
+const limbs = [-1,1].map(side => ({side,
+  thigh:tube(0.095,0.07,PANTS), shin:tube(0.07,0.055,PANTS), knee:ball(0.07,PANTS), boot:part(new THREE.BoxGeometry(0.11,0.1,0.25), BOOT),
+  upper:tube(0.07,0.055,JACKET), fore:tube(0.055,0.042,JACKET), elbow:ball(0.056,JACKET), shoulder:ball(0.085,JACKET), hand:ball(0.052,GLOVE)}));
+const hips = ball(0.14, PANTS), torso = new THREE.Group(); rider.add(torso);
+const chest = part(new THREE.CapsuleGeometry(0.16,0.3,6,16), JACKET, torso);
+chest.position.y = 0.28; chest.scale.z = 0.75;
+const head = new THREE.Group(); torso.add(head); head.position.y = 0.68;
+ball(0.15, HELMET, head);
+part(new THREE.SphereGeometry(0.153,20,10,Math.PI*0.2,Math.PI*0.6,Math.PI*0.36,Math.PI*0.24), mat(0x0b1220), head);
+
+const UP = V(0,1,0);
+function stretch(m, a, b){
+  const d = b.clone().sub(a), len = d.length();
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.scale.y = len;
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
 }
-const rider = makeRider();
+// Hedefe uzanan diz/dirsek konumunu hesaplar
+function joint(root, target, l1, l2, pole){
+  const dir = target.clone().sub(root);
+  const d = clamp(dir.length(), Math.abs(l1-l2)+0.01, l1+l2-0.001);
+  dir.normalize();
+  const a = (l1*l1 - l2*l2 + d*d)/(2*d), h = Math.sqrt(Math.max(0, l1*l1 - a*a));
+  const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  return {mid: root.clone().addScaledVector(dir,a).addScaledVector(side,h), end: root.clone().addScaledVector(dir,d)};
+}
+function skeleton(hip, bend, feet, hands){
+  hips.position.copy(hip); torso.position.copy(hip); torso.rotation.x = bend; head.rotation.x = -bend*0.8;
+  limbs.forEach((l,i) => {
+    const h = hip.clone().add(V(l.side*0.11, 0, 0));
+    const leg = joint(h, feet[i], 0.45, 0.45, V(l.side*0.25, 0.2, 1));
+    stretch(l.thigh, h, leg.mid); stretch(l.shin, leg.mid, leg.end);
+    l.knee.position.copy(leg.mid); l.boot.position.copy(leg.end).add(V(0,0,0.06));
+    const sh = hip.clone().add(V(l.side*0.22, Math.cos(bend)*0.48, Math.sin(bend)*0.48));
+    const arm = joint(sh, hands[i], 0.31, 0.3, V(l.side*0.6, -0.5, -0.5));
+    stretch(l.upper, sh, arm.mid); stretch(l.fore, arm.mid, arm.end);
+    l.shoulder.position.copy(sh); l.elbow.position.copy(arm.mid); l.hand.position.copy(arm.end);
+  });
+}
+function walkPose(p, amt){
+  const foot = (side, q) => V(side*0.12, 0.07 + Math.max(0, Math.cos(q))*0.2*amt, Math.sin(q)*0.35*amt);
+  const hand = (side, q) => V(side*0.3, 0.88, Math.sin(q)*0.28*amt);
+  skeleton(V(0, 0.91, 0), 0.08*amt, [foot(-1,p), foot(1,p+Math.PI)], [hand(-1,p+Math.PI), hand(1,p)]);
+}
 scene.add(rider);
 rider.position.set(1.8, 0, 0);
+walkPose(0, 0);
 
-function pose(sit, swing){
-  const {torso, legs, arms} = rider.parts;
-  torso.rotation.x = sit ? 0.35 : 0;
-  legs.forEach((l,i) => l.rotation.set(sit ? -1.15 : (i ? swing : -swing), 0, sit ? (i ? 0.22 : -0.22) : 0));
-  arms.forEach((a,i) => { a.rotation.x = sit ? -1.05 : (i ? -swing : swing); a.position.z = sit ? 0.18 : 0; a.position.y = sit ? 1.37 : 1.4; });
+// Ayar çubukları: değerler motor boyuna oranlıdır
+const SLIDERS = [['seatH','Sele yüksekliği',0.2,0.7,0.4],['seatZ','Sele ileri/geri',-0.35,0.15,-0.1],
+  ['pegY','Ayaklık yüksekliği',0.05,0.4,0.18],['pegZ','Ayaklık ileri/geri',-0.3,0.2,-0.07],['pegX','Ayaklık genişliği',0.05,0.2,0.1],
+  ['gripY','Gidon tutma yüksekliği',0.3,0.8,0.5],['gripZ','Gidon tutma ileri/geri',0,0.4,0.17],['body','Binici boyu',0.6,1.5,1]];
+for (const [id,label,min,max,val] of SLIDERS)
+  $('sliders').insertAdjacentHTML('beforeend', `<label>${label} <input type="range" id="${id}" min="${min}" max="${max}" step="0.01" value="${val}"></label>`);
+const num = id => +$(id).value;
+const riderScale = () => num('body')*num('len')/2;
+const pegs = [-1,1].map(() => new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,0.14,10).rotateZ(Math.PI/2), BOOT));
+
+function ridePose(q){
+  const L = num('len'), k = riderScale(), loc = v => v.divideScalar(k);
+  const hip = loc(V(0, num('seatH')*L, num('seatZ')*L));
+  const feet = pegs.map((p,i) => loc(p.position.clone().add(V(0, 0.07*k, 0))));
+  const hands = [-1,1].map(side => {
+    const g = V(side*0.15*L, num('gripY')*L, num('gripZ')*L);
+    if (steer) g.sub(steer.position).applyQuaternion(q).add(steer.position);
+    return loc(g);
+  });
+  skeleton(hip, 0.6, feet, hands);
 }
 
 // ---------- Motor ----------
@@ -102,7 +166,7 @@ let source = null, body = null, steer = null, wheels = [], yaw = 0, rearZ = -0.7
 
 function meshList(root){ const a = []; root.traverse(o => o.isMesh && a.push(o)); return a; }
 const chosen = id => [...$(id).selectedOptions].map(o => +o.value);
-const save = () => { try{ localStorage.setItem('mt25', JSON.stringify({len:$('len').value, seat:$('seat').value, yaw, front:chosen('front'), rear:chosen('rear'), bar:chosen('bar')})); }catch(e){} };
+const save = () => { try{ localStorage.setItem('mt25', JSON.stringify({len:$('len').value, color:$('color').value, sliders:SLIDERS.map(x => $(x[0]).value), yaw, front:chosen('front'), rear:chosen('rear'), bar:chosen('bar'), paint:chosen('paint')})); }catch(e){} };
 
 function build(){
   if (!source) return;
@@ -130,6 +194,16 @@ function build(){
     p.radius = (b.max.y - b.min.y)/2;
     return p;
   };
+  const paint = new THREE.Color($('color').value);
+  chosen('paint').forEach(i => {
+    const tint = m => { const c = m.clone(); c.color?.copy(paint); c.map = null; return c; };
+    meshes[i].material = Array.isArray(meshes[i].material) ? meshes[i].material.map(tint) : tint(meshes[i].material);
+  });
+  pegs.forEach((peg,i) => {
+    const L = num('len');
+    peg.position.set((i ? 1 : -1)*num('pegX')*L, num('pegY')*L, num('pegZ')*L);
+    body.add(peg);
+  });
   const front = group(chosen('front'), 'on'), rear = group(chosen('rear'), 'arka');
   wheels = [front, rear].filter(Boolean);
   rearZ = rear ? rear.position.z : -(+$('len').value)*0.35;
@@ -152,9 +226,10 @@ function build(){
 
 function seatRider(){
   body.add(rider);
-  rider.position.set(0, +$('seat').value - 0.85, -0.15);
+  rider.position.set(0, 0, 0);
   rider.rotation.set(0, 0, 0);
-  pose(true, 0);
+  rider.scale.setScalar(riderScale());
+  ridePose(new THREE.Quaternion());
 }
 
 function autoPick(saved){
@@ -171,8 +246,9 @@ function autoPick(saved){
     rear: meshes.map((_,i)=>i).filter(i => wheel.test(names[i]) && !/steering/.test(names[i]) && z[i] <= mid),
     bar: meshes.map((_,i)=>i).filter(i => barRe.test(names[i]) && !wheel.test(names[i]))
   };
-  for (const id of ['front','rear','bar']){
-    const sel = saved?.[id] ?? auto[id];
+  auto.paint = meshes.map((_,i)=>i).filter(i => !auto.front.includes(i) && !auto.rear.includes(i));
+  for (const id of ['front','rear','bar','paint']){
+    const sel = saved?.[id] ?? (id === 'paint' ? [] : auto[id]);
     $(id).replaceChildren(...meshes.map((m,i) => new Option(m.name || 'parça ' + i, i, false, sel.includes(i))));
   }
 }
@@ -187,7 +263,7 @@ function setModel(gltf){
   try{ saved = JSON.parse(localStorage.getItem('mt25')); }catch(e){}
   const size = new THREE.Box3().setFromObject(source).getSize(V());
   yaw = saved?.yaw ?? (size.x > size.z ? Math.PI/2 : 0);
-  if (saved){ $('len').value = saved.len; $('seat').value = saved.seat; }
+  if (saved){ $('len').value = saved.len; if (saved.color) $('color').value = saved.color; saved.sliders?.forEach((v,i) => $(SLIDERS[i][0]).value = v); }
   autoPick(saved);
   build();
 }
@@ -198,11 +274,19 @@ $('file').onchange = async e => {
 };
 
 $('gear').onclick = () => $('panel').hidden = !$('panel').hidden;
-['len','seat','front','rear','bar'].forEach(id => $(id).onchange = () => { build(); save(); });
+['len','front','rear','bar','paint', ...SLIDERS.map(x => x[0])].forEach(id => $(id).onchange = () => { build(); save(); });
+// Renk seçilince parça seçili değilse tekerler dışındaki her şey boyanır
+$('color').onchange = () => {
+  if (!chosen('paint').length){
+    const skip = [...chosen('front'), ...chosen('rear')];
+    [...$('paint').options].forEach(o => o.selected = !skip.includes(+o.value));
+  }
+  build(); save();
+};
 $('flip').onclick = () => { if (!source) return; yaw = (yaw + Math.PI/2) % (Math.PI*2); autoPick(); build(); save(); };
 
 // ---------- Kontroller ----------
-let jx = 0, jy = 0, joyId = null, wheelieHeld = false, camYaw = 0, lookId = null, lookX = 0;
+let jx = 0, jy = 0, joyId = null, camYaw = 0, lookId = null, lookX = 0;
 function moveJoy(e){
   const r = $('joy').getBoundingClientRect();
   let x = (e.clientX - r.left - 65)/50, y = (e.clientY - r.top - 65)/50;
@@ -213,9 +297,19 @@ function moveJoy(e){
 $('joy').onpointerdown = e => { joyId = e.pointerId; $('joy').setPointerCapture(joyId); moveJoy(e); };
 $('joy').onpointermove = e => e.pointerId === joyId && moveJoy(e);
 $('joy').onpointerup = $('joy').onpointercancel = () => { joyId = null; jx = jy = 0; $('knob').style.transform = ''; };
-const w = $('wheelie');
-w.onpointerdown = e => { w.setPointerCapture(e.pointerId); wheelieHeld = true; };
-w.onpointerup = w.onpointercancel = () => wheelieHeld = false;
+const held = {};
+for (const id of ['wheelie','goL','goR','gas','brake']){
+  const b = $(id);
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); held[id] = true; };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held[id] = false;
+}
+function setMode(){
+  ['speed','left','pedals','wheelie'].forEach(id => $(id).hidden = !riding);
+  $('joy').hidden = riding;
+  Object.keys(held).forEach(k => held[k] = false);
+  jx = jy = 0; $('knob').style.transform = '';
+  $('mount').textContent = riding ? 'İn' : 'Bin';
+}
 
 renderer.domElement.onpointerdown = e => { lookId = e.pointerId; lookX = e.clientX; };
 renderer.domElement.onpointermove = e => { if (e.pointerId === lookId){ camYaw -= (e.clientX - lookX)*0.008; lookX = e.clientX; } };
@@ -225,13 +319,13 @@ $('mount').onclick = () => {
   if (!body) return;
   if (!riding){
     if (rider.position.distanceTo(bike.position) > 3) return $('info').textContent = 'Motora yaklaş.';
-    riding = true; seatRider(); $('mount').textContent = 'İn';
+    riding = true; seatRider(); setMode();
   } else {
     if (Math.abs(speed) > 1) return $('info').textContent = 'Önce dur.';
     riding = false; scene.add(rider);
     const h = bike.rotation.y;
     rider.position.set(bike.position.x + Math.cos(h)*1.2, 0, bike.position.z - Math.sin(h)*1.2);
-    rider.rotation.set(0, h, 0); pose(false, 0); camYaw = h; $('mount').textContent = 'Bin';
+    rider.rotation.set(0, h, 0); rider.scale.setScalar(1); walkPose(0, 0); camYaw = h; setMode();
   }
   $('info').textContent = 'Hazır';
 };
@@ -244,7 +338,8 @@ const damp = (a,b,k,dt) => a + (b-a)*(1 - Math.exp(-k*dt));
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  const gas = riding ? jy : 0, turn = riding ? jx : 0;
+  const gas = riding ? (held.gas ? 1 : 0) - (held.brake ? 1 : 0) : 0;
+  const turn = riding ? (held.goR ? 1 : 0) - (held.goL ? 1 : 0) : 0;
 
   speed += gas * (gas*speed < 0 ? 22 : 10) * dt;
   speed *= Math.exp(-(gas ? 0.25 : 1.2)*dt);
@@ -256,7 +351,7 @@ renderer.setAnimationLoop(() => {
   bike.position.x += Math.sin(h)*speed*dt;
   bike.position.z += Math.cos(h)*speed*dt;
   lean.rotation.z = damp(lean.rotation.z, clamp(-steerAngle*speed*0.12, -0.6, 0.6), 6, dt);
-  wheelie = damp(wheelie, riding && wheelieHeld && speed > 3 ? 0.65 : 0, wheelieHeld ? 3 : 6, dt);
+  wheelie = damp(wheelie, riding && held.wheelie && speed > 3 ? 0.65 : 0, held.wheelie ? 3 : 6, dt);
   lift.rotation.x = -wheelie;
 
   if (steer) steer.quaternion.setFromAxisAngle(axis, steerAngle);
@@ -278,7 +373,11 @@ renderer.setAnimationLoop(() => {
       rider.position.z += Math.cos(face)*amt*5*dt;
       step += dt*11*amt;
     }
-    pose(false, amt > 0.1 ? Math.sin(step)*0.8 : 0);
+    walkPose(step, amt > 0.1 ? amt : 0);
+  } else {
+    ridePose(steer ? steer.quaternion : new THREE.Quaternion());
+    $('kmh').textContent = Math.round(Math.abs(speed)*3.6);
+    $('fill').style.width = Math.abs(speed)/38*100 + '%';
   }
 
   const target = riding ? bike.position : rider.position;
