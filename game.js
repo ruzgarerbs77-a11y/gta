@@ -5,15 +5,16 @@ import * as CANNON from 'cannon-es';
 /* ================= Sabitler ================= */
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const SOLDIER_URL = 'https://threejs.org/examples/models/gltf/Soldier.glb';
-const CHAR_URL = './char.glb';   // gerçekçi insan modeli (kıyafet/yüz), aynı klasöre koy
-const CAR_URL = './car.glb';              // index.html ile aynı klasöre koy
-const MODEL_YAW_OFFSET = Math.PI;               // karakter ters bakarsa Math.PI yap
-const CAR_YAW_OFFSET = 0;                 // car.glb ters bakarsa Math.PI yap
-const CAR_LEN = 4.3;                      // car.glb'nin uzunluğu (metre)
+const CHAR_URL = './char.glb';            // gerçek insan modeli (varsa kullanılır)
+const CAR_URL = './car.glb';
+const MODEL_YAW_OFFSET = Math.PI;         // karakter ters bakarsa 0 yap
+const CAR_YAW_OFFSET = Math.PI;           // araç ters giderse 0 yap
+const CAR_LEN = 4.3;
 const WHEEL_NAME = /wheel|tyre|tire|tekerlek|rim/i;
 const ROAD_Z = -72;
 const LANE = {a: ROAD_Z - 2.6, b: ROAD_Z + 2.6, parked: ROAD_Z - 4.6};
+const CAR_COLORS = [0xd9303a, 0x2c6fd1, 0xf2f2f0, 0x1f2a36, 0x7d8b99, 0x3c8f4e, 0xf0a020, 0x6d3f8c];
+const TAXI_COLOR = 0xf2b705;
 const POI = {
   packets: [new THREE.Vector3(-20, 0, -10), new THREE.Vector3(35, 0, 20), new THREE.Vector3(-55, 0, 40)],
   tower: new THREE.Vector3(60, 0, -60)
@@ -32,31 +33,52 @@ const QUAL = {
 };
 const SUN_OFFSET = new THREE.Vector3(-70, 24, 46);
 
+/* Kontroller: anahtar, etiket, mod, varsayılan konum (ekranın oranı) */
+const CTL = [
+  ['joy', 'Joystick', 'foot', [.03, .5]],
+  ['bRun', 'Koş', 'foot', [.87, .42]],
+  ['bJump', 'Zıpla', 'foot', [.93, .62]],
+  ['bE', 'ETKİLEŞİM', 'foot', [.78, .82]],
+  ['bLeft', '◀', 'car', [.03, .58]],
+  ['bRight', '▶', 'car', [.17, .58]],
+  ['bGas', 'GAZ', 'car', [.70, .18]],
+  ['bBrake', 'FREN', 'car', [.84, .20]],
+  ['bHand', 'EL FRENİ', 'car', [.84, .50]],
+  ['bDrift', 'DRİFT', 'car', [.70, .60]],
+  ['bHorn', 'KORNA', 'car', [.84, .72]],
+  ['bExit', 'İNE', 'car', [.70, .84]]
+];
+const FOOT_K = new Set(CTL.filter(c => c[2] === 'foot').map(c => c[0]));
+const CAR_K = new Set(CTL.filter(c => c[2] === 'car').map(c => c[0]));
+const DEF = Object.fromEntries(CTL.map(c => [c[0], c[3]]));
+
+/* Ayarlar (tarayıcıda saklanır) */
+const st = {fov: 48, sens: 1, btn: 74, vol: .5, layout: {}, vis: {}};
+try { Object.assign(st, JSON.parse(localStorage.getItem('bogaz_v3') || '{}')); } catch (e) { /* yoksay */ }
+function saveSt() { try { localStorage.setItem('bogaz_v3', JSON.stringify(st)); } catch (e) { /* yoksay */ } }
+
 const S = {started: false, stage: 0, time: 300, over: false};
 const IN = {gas: false, brake: false, hand: false, drift: false, left: false, right: false, run: false,
   jumpReq: false, honkReq: false, interactReq: false};
 const keys = {};
 let t = 0, yaw = 0, pitch = .3, introT = 0;
-let nearNow = false, nearRide = false;
-let vy = 0, onGround = true, walkDist = 0, shake = 0;
-let driving = false, drivenCar = null, carYaw = 0, steerVis = 0;
-let driveYaw0 = 0, airBlend = 0, paused = false, bones = null;
+let nearNow = false, paused = false, editMode = false;
+let vy = 0, onGround = true, walkDist = 0, shake = 0, airBlend = 0;
+let driving = false, drivenCar = null, carYaw = 0, driveYaw0 = 0, steerVis = 0, lastDriving = false;
 const carVel = {x: 0, z: 0};
 let audio = null, muted = false;
 const cars = [], buildings = [], crates = [], packetObjs = [];
-let carTemplate = null, carClips = [];
-let model = null, mixer = null, acts = {}, curAct = null, human = null;
-let H = null;
+let carTemplate = null, carClips = [], parkedTaxi = null;
+let model = null, mixer = null, acts = {}, curAct = null, human = null, bones = null;
 
 /* ================= Renderer, sahne, gökyüzü ================= */
 const renderer = new THREE.WebGLRenderer({canvas: $('c'), antialias: true, powerPreference: 'high-performance'});
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xe6c39a, .0022);
-const camera = new THREE.PerspectiveCamera(42, 1, .1, 700);   // dar FOV: karakter büyük görünür
+const camera = new THREE.PerspectiveCamera(st.fov, 1, .1, 700);
 
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false,
@@ -82,14 +104,12 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), skyMat));
   envS.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat));
   scene.environment = pm.fromScene(envS, 0, .1, 1000).texture;
 }
-
 scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x6b5040, .7));
 const sun = new THREE.DirectionalLight(0xffb36b, 2.6);
 sun.position.copy(SUN_OFFSET);
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.bias = -.0008;
 scene.add(sun); scene.add(sun.target);
-
 const player = new THREE.Group();
 scene.add(player);
 
@@ -113,7 +133,8 @@ function windowsTex() {
     x.fillStyle = Math.random() < .42 ? '#ffc977' : '#0a0a10';
     x.fillRect(i * 32 + 8, j * 21 + 6, 16, 11);
   }
-  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(2, 2);
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+  tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(2, 2);
   return tx;
 }
 const matOf = (c, r = .85) => new THREE.MeshStandardMaterial({color: c, roughness: r});
@@ -127,22 +148,21 @@ function clearOfPOI(x, z) {
   for (const p of [...POI.packets, POI.tower]) if (Math.hypot(x - p.x, z - p.z) < 12) return false;
   return true;
 }
+function getRoadSurfaceY(x, z) {
+  return (z > -66 && z <= -62 && Math.abs(x) < 170) ? .15 : 0;
+}
 
 /* ================= Şehir ================= */
 function buildWorld() {
-  const grassTex = noiseTex('#5a5a48', .05, [40, 20]);
-  const ground = mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshStandardMaterial({map: grassTex, roughness: .95}), 0, 0, 20, false);
+  const ground = mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshStandardMaterial({map: noiseTex('#5a5a48', .05, [40, 20]), roughness: .95}), 0, 0, 20, false);
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
 
   const water = mesh(new THREE.PlaneGeometry(600, 120, 90, 14), new THREE.MeshStandardMaterial({color: 0x1d4f6e, roughness: .12, metalness: .15}), 0, -.2, -140, false);
-  water.rotation.x = -Math.PI / 2; water.userData.wave = true; scene.add(water);
-  scene.userData.water = water;
+  water.rotation.x = -Math.PI / 2; scene.userData.water = water; scene.add(water);
 
-  const asphalt = noiseTex('#2b2b30', .06, [30, 3]);
-  const road = mesh(new THREE.PlaneGeometry(340, 12), new THREE.MeshStandardMaterial({map: asphalt, roughness: .92}), 0, .01, ROAD_Z, false);
+  const road = mesh(new THREE.PlaneGeometry(340, 12), new THREE.MeshStandardMaterial({map: noiseTex('#2b2b30', .06, [30, 3]), roughness: .92}), 0, .01, ROAD_Z, false);
   road.rotation.x = -Math.PI / 2; scene.add(road);
-  const stone = noiseTex('#8c8680', .05, [60, 1]);
-  scene.add(mesh(new THREE.BoxGeometry(340, .15, 4), new THREE.MeshStandardMaterial({map: stone, roughness: .9}), 0, .075, -64, false));
+  scene.add(mesh(new THREE.BoxGeometry(340, .15, 4), new THREE.MeshStandardMaterial({map: noiseTex('#8c8680', .05, [60, 1]), roughness: .9}), 0, .075, -64, false));
   scene.add(mesh(new THREE.BoxGeometry(340, .3, .6), matOf(0xb9b4aa, .8), 0, .15, -78.6, false));
   scene.add(mesh(new THREE.BoxGeometry(340, .08, .08), new THREE.MeshStandardMaterial({color: 0x444850, metalness: .6, roughness: .4}), 0, .9, -79.2, false));
 
@@ -150,16 +170,14 @@ function buildWorld() {
   const m4 = new THREE.Matrix4(), flat = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
   for (let i = 0; i < 110; i++) { m4.copy(flat); m4.setPosition(-330 + i * 6, .03, ROAD_Z); dashes.setMatrixAt(i, m4); }
   scene.add(dashes);
-
   const zebraM = new THREE.MeshBasicMaterial({color: 0xe8e6dd});
   for (const cx of [-30, 55]) for (let i = 0; i < 8; i++) {
     const z = new THREE.Mesh(new THREE.PlaneGeometry(.7, 10), zebraM);
     z.rotation.x = -Math.PI / 2; z.position.set(cx + i * 1.4, .04, ROAD_Z); scene.add(z);
   }
 
-  const facades = ['#9b8576', '#c7b49a', '#6f7681', '#d9cbb2', '#7a5f55', '#a98a6a'].map(c => noiseTex(c, .04, [2, 3]));
   const winTex = windowsTex();
-  const bMats = facades.map(map => new THREE.MeshStandardMaterial({map, emissiveMap: winTex, emissive: 0xffc27a, emissiveIntensity: .55, roughness: .8}));
+  const bMats = ['#9b8576', '#c7b49a', '#6f7681', '#d9cbb2', '#7a5f55', '#a98a6a'].map(c => new THREE.MeshStandardMaterial({map: noiseTex(c, .04, [2, 3]), emissiveMap: winTex, emissive: 0xffc27a, emissiveIntensity: .55, roughness: .8}));
   let placed = 0;
   while (placed < 60) {
     const x = (Math.random() * 2 - 1) * 130, z = -50 + Math.random() * 160;
@@ -205,14 +223,13 @@ function buildWorld() {
     tr.position.set(-160 + i * 21 + Math.random() * 4, .15, -64.5); scene.add(tr);
   }
 
-  const towerStone = new THREE.MeshStandardMaterial({color: 0xd9c7a0, roughness: .7});
   const tower = new THREE.Group();
   tower.position.copy(POI.tower);
-  tower.add(mesh(new THREE.CylinderGeometry(3.4, 4.2, 34, 16), towerStone, 0, 17, 0));
+  tower.add(mesh(new THREE.CylinderGeometry(3.4, 4.2, 34, 16), matOf(0xd9c7a0, .7), 0, 17, 0));
   tower.add(mesh(new THREE.ConeGeometry(4.2, 8, 16), matOf(0x6a4a3a), 0, 38, 0));
-  tower.userData.ring = mesh(new THREE.TorusGeometry(5.5, .08, 8, 36), new THREE.MeshBasicMaterial({color: 0xffb24a}), 0, .2, 0, false);
-  tower.userData.ring.rotation.x = Math.PI / 2; tower.add(tower.userData.ring);
-  scene.add(tower); scene.userData.tower = tower;
+  const tRing = mesh(new THREE.TorusGeometry(5.5, .08, 8, 36), new THREE.MeshBasicMaterial({color: 0xffb24a}), 0, .2, 0, false);
+  tRing.rotation.x = Math.PI / 2; tower.add(tRing);
+  scene.add(tower); scene.userData.tower = tower; scene.userData.towerRing = tRing;
 
   const ferry = new THREE.Group();
   ferry.add(mesh(new THREE.BoxGeometry(12, 1.6, 3.4), matOf(0x9c2f2f, .6), 0, .3, 0, false));
@@ -230,7 +247,7 @@ function buildWorld() {
   }
 }
 
-/* ================= Fizik: kasalar (cannon-es) ================= */
+/* ================= Fizik (cannon-es): kasalar ================= */
 const world = new CANNON.World({gravity: new CANNON.Vec3(0, -9.82, 0)});
 world.broadphase = new CANNON.SAPBroadphase(world);
 world.allowSleep = true;
@@ -250,46 +267,90 @@ function buildCrates() {
   }
 }
 
-/* ================= Araçlar: car.glb veya yedek model ================= */
+/* ================= Araçlar ================= */
 const tyreG = new THREE.CylinderGeometry(.34, .34, .24, 20), rimG = new THREE.CylinderGeometry(.2, .2, .26, 12);
 const tyreM = matOf(0x111111, .9), rimM = new THREE.MeshStandardMaterial({color: 0xbfc4cc, metalness: .8, roughness: .3});
 const brakeM = new THREE.MeshBasicMaterial({color: 0xff2a2a}), headM = new THREE.MeshBasicMaterial({color: 0xfff2c0});
 
+/* car.glb'yi hazırlar: en uzun eksen boyunca ölçekler, yere oturtur, ön yönü ayarlar */
 function prepareCarTemplate(gltf) {
   const root = gltf.scene;
   const wrap = new THREE.Group();
   wrap.add(root);
+  root.rotation.y = CAR_YAW_OFFSET;
   root.updateMatrixWorld(true);
-  const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
-  const s = CAR_LEN / Math.max(size.z, 0.001);
+  let size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  if (size.x > size.z) {
+    root.rotation.y += Math.PI / 2;
+    root.updateMatrixWorld(true);
+    size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  }
+  const s = CAR_LEN / Math.max(size.z, .001);
   root.scale.setScalar(s);
   root.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(root), c = b.getCenter(new THREE.Vector3());
   root.position.set(-c.x, -b.min.y, -c.z);
-  root.rotation.y = CAR_YAW_OFFSET;
+  wrap.userData.h = b.getSize(new THREE.Vector3()).y;
   carTemplate = wrap;
   carClips = gltf.animations || [];
 }
 
-function makeGlbCar(taxi) {
-  const g = new THREE.Group(), spin = [];
+/* Her araç kendi kopyası: gövde rengi ayrı, tekerlekler pivotlu (ön tekerlekler direksiyonla döner) */
+function makeGlbCar(color, taxi) {
+  const g = new THREE.Group();
   const inst = carTemplate.clone(true);
-  inst.traverse(o => {
-    if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true;
-      if (WHEEL_NAME.test(o.name)) spin.push(o);
-    }
-  });
   g.add(inst);
-  g.userData.spin = spin; g.userData.front = [];
+  g.updateMatrixWorld(true);
+  const meshes = [];
+  inst.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; meshes.push(o); } });
+
+  // Gövde: en büyük hacimli parça; rengi kopyalanır ve değiştirilir
+  let body = null, bv = 0;
+  for (const m of meshes) {
+    const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    if (sz.x * sz.y * sz.z > bv) { bv = sz.x * sz.y * sz.z; body = m; }
+  }
+  if (body) {
+    const paint = c => { const k = c.clone(); if (k.color) k.color.set(color); return k; };
+    body.material = Array.isArray(body.material) ? body.material.map(paint) : paint(body.material);
+  }
+
+  // Tekerlekler: isimden ya da konumdan (yere yakın, silindir benzeri) bul
+  const h = carTemplate.userData.h;
+  const wheels = [];
+  for (const m of meshes) {
+    const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    const ctr = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+    const wheelShape = sz.y > .4 * h * .4 && sz.y < .6 * h && Math.abs(sz.y - sz.z) < sz.y * .35 && sz.x < sz.y * .7 && ctr.y < .4 * h;
+    if (WHEEL_NAME.test(m.name) || wheelShape) wheels.push(m);
+  }
+  const spin = [], steer = [];
+  for (const w of wheels) {
+    const ctr = new THREE.Box3().setFromObject(w).getCenter(new THREE.Vector3());
+    const local = inst.worldToLocal(ctr.clone());
+    const steerG = new THREE.Group(); steerG.position.copy(local); inst.add(steerG);
+    const spinG = new THREE.Group(); steerG.add(spinG);
+    spinG.attach(w);
+    spin.push(spinG);
+    steer.push({g: steerG, z: local.z});
+  }
+  // Ön tekerlekler: z değeri büyük olanlar (araç ileri = +z)
+  if (steer.length) {
+    const zs = steer.map(s => s.z).sort((a, b) => a - b);
+    const mid = zs[Math.floor(zs.length / 2)];
+    g.userData.front = steer.filter(s => s.z >= mid).map(s => s.g);
+  } else g.userData.front = [];
+  g.userData.spin = spin;
+
   if (carClips.length) {
     g.userData.mixer = new THREE.AnimationMixer(inst);
     g.userData.mixer.clipAction(carClips[0]).play();
   }
-  if (taxi) g.add(mesh(new THREE.BoxGeometry(.5, .2, .3), new THREE.MeshBasicMaterial({color: 0xffffff}), 0, 1.45, 0, false));
+  if (taxi) g.add(mesh(new THREE.BoxGeometry(.5, .2, .3), new THREE.MeshBasicMaterial({color: 0xffffff}), 0, h + .15, 0, false));
   return g;
 }
 
+/* Yedek araç: car.glb yoksa */
 function makeProcCar(color, van, taxi) {
   const g = new THREE.Group(), L = van ? 4.6 : 4.2;
   const paint = new THREE.MeshPhysicalMaterial({color, roughness: .35, clearcoat: 1, clearcoatRoughness: .06, metalness: .2});
@@ -298,8 +359,6 @@ function makeProcCar(color, van, taxi) {
   g.add(mesh(new THREE.BoxGeometry(1.9, .55, L), paint, 0, .5, 0));
   g.add(mesh(new THREE.BoxGeometry(1.5, .5, L * .5), glass, 0, 1.0, van ? .5 : -.15));
   g.add(mesh(new THREE.BoxGeometry(1.96, .12, L * .98), black, 0, .24, 0));
-  g.add(mesh(new THREE.BoxGeometry(1.8, .14, .25), black, 0, .32, L / 2 + .05));
-  g.add(mesh(new THREE.BoxGeometry(1.8, .14, .25), black, 0, .32, -L / 2 - .05));
   for (const sx of [-.6, .6]) {
     g.add(mesh(new THREE.BoxGeometry(.3, .1, .05), headM, sx, .65, L / 2 + .02, false));
     g.add(mesh(new THREE.BoxGeometry(.3, .1, .05), brakeM, sx, .65, -L / 2 - .02, false));
@@ -307,19 +366,15 @@ function makeProcCar(color, van, taxi) {
   if (taxi) g.add(mesh(new THREE.BoxGeometry(.5, .2, .3), new THREE.MeshBasicMaterial({color: 0xffffff}), 0, 1.38, -.1, false));
   const spin = [], front = [];
   for (const [x, z, f] of [[-.9, -L * .32, false], [.9, -L * .32, false], [-.9, L * .32, true], [.9, L * .32, true]]) {
-    const piv = new THREE.Group(); piv.position.set(x, .34, z);
+    const steerG = new THREE.Group(); steerG.position.set(x, .34, z);
     const wg = new THREE.Group();
     const tyre = new THREE.Mesh(tyreG, tyreM); tyre.rotation.z = Math.PI / 2;
     const rim = new THREE.Mesh(rimG, rimM); rim.rotation.z = Math.PI / 2;
-    wg.add(tyre, rim); piv.add(wg); g.add(piv);
-    spin.push(wg); if (f) front.push(piv);
+    wg.add(tyre, rim); steerG.add(wg); g.add(steerG);
+    spin.push(wg); if (f) front.push(steerG);
   }
   g.userData.spin = spin; g.userData.front = front;
   return g;
-}
-
-function makeCar(color, van, taxi) {
-  return carTemplate ? makeGlbCar(taxi) : makeProcCar(color, van, taxi);
 }
 
 function animCar(c, dt, vF, steer) {
@@ -332,22 +387,22 @@ function animCar(c, dt, vF, steer) {
   }
 }
 
-const COLORS = [0xf2b705, 0xeeeeee, 0x9b2226, 0x1d3557, 0xf2b705, 0x6d6875, 0xeeeeee, 0x2a9d8f];
 function buildCars() {
   for (let i = 0; i < 8; i++) {
-    const c = makeCar(COLORS[i], i % 3 === 2, false);
+    const color = CAR_COLORS[i];
+    const van = i % 3 === 2;
+    const c = carTemplate ? makeGlbCar(color, false) : makeProcCar(color, van, false);
     const dir = i % 2 ? 1 : -1;
     c.userData.dir = dir; c.userData.speed = 7 + Math.random() * 5;
     c.position.set(-150 + i * 38, 0, dir > 0 ? LANE.a : LANE.b);
     c.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     scene.add(c); cars.push(c);
   }
-  parkedTaxi = makeCar(0xf2b705, false, true);
+  parkedTaxi = carTemplate ? makeGlbCar(TAXI_COLOR, true) : makeProcCar(TAXI_COLOR, false, true);
   parkedTaxi.position.set(-10, 0, LANE.parked);
   parkedTaxi.rotation.y = Math.PI / 2;
   scene.add(parkedTaxi);
 }
-let parkedTaxi = null;
 
 function applyQuality() {
   const k = $('q').value, q = QUAL[k];
@@ -361,19 +416,17 @@ function applyQuality() {
     const a = q.area, sc = sun.shadow.camera;
     Object.assign(sc, {left: -a, right: a, top: a, bottom: -a, near: 1, far: 160});
     sc.updateProjectionMatrix();
-    sun.shadow.mapSize.set(k === 'high' ? 2048 : 1024, k === 'high' ? 2048 : 1024);
+    const ms = k === 'high' ? 2048 : 1024;
+    sun.shadow.mapSize.set(ms, ms);
   }
   buildings.forEach((b, i) => b.visible = i < q.bldg);
   cars.forEach((c, i) => c.visible = i < q.traffic);
   $('badge').textContent = `dpr ${renderer.getPixelRatio().toFixed(2)} · araç ${Math.min(q.traffic, cars.length)} · gölge ${q.shadow ? 'açık' : 'kapalı'}`;
 }
 $('q').addEventListener('change', applyQuality);
-window.addEventListener('resize', applyQuality);
+window.addEventListener('resize', () => { applyQuality(); layoutAll(); });
 
 /* ================= Karakter ================= */
-function getRoadSurfaceY(x, z) {
-  return (z > -66 && z <= -62 && Math.abs(x) < 170) ? .15 : 0;
-}
 function attachModel(gltf) {
   model = gltf.scene;
   model.rotation.y = MODEL_YAW_OFFSET;
@@ -392,40 +445,56 @@ function playAct(n, f = .25) {
   if (!a || a === curAct) return;
   a.reset().fadeIn(f).play(); if (curAct) curAct.fadeOut(f); curAct = a;
 }
+
+/* Kıyafetli, yüzlü, eklemli insan modeli (char.glb yoksa) */
 function attachHuman() {
-  const skin = matOf(0xd9a77f, .6), cloth = matOf(0x2f4a6b, .8), pants = matOf(0x2a2a30, .9);
-  const shoe = matOf(0x151515, .5), hair = matOf(0x2a1d14, .9);
-  const P = (geo, m, x, y, z) => mesh(geo, m, x, y, z);
+  const skin = matOf(0xe0b08c, .55), jacket = matOf(0x3a2f26, .8), shirt = matOf(0xd8d2c4, .8);
+  const jeans = matOf(0x2c3e5c, .85), shoe = matOf(0x1a1410, .5), belt = matOf(0x1a1410, .6);
+  const hair = matOf(0x2b1c12, .9), white = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .3});
+  const iris = matOf(0x3a2a1a, .4), brow = matOf(0x2b1c12, .9), lip = matOf(0x9a5a50, .5);
+  const P = (g, m, x, y, z) => mesh(g, m, x, y, z);
   const Hm = {};
-  Hm.hips = new THREE.Group(); Hm.hips.position.y = .9; player.add(Hm.hips);
-  Hm.hips.add(P(new THREE.BoxGeometry(.4, .2, .25), pants, 0, 0, 0));
-  Hm.torso = new THREE.Group(); Hm.torso.position.y = .12; Hm.hips.add(Hm.torso);
-  Hm.torso.add(P(new THREE.BoxGeometry(.44, .5, .26), cloth, 0, .25, 0));
-  Hm.neck = new THREE.Group(); Hm.neck.position.y = .5; Hm.torso.add(Hm.neck);
-  Hm.neck.add(P(new THREE.CylinderGeometry(.06, .07, .1, 10), skin, 0, .05, 0));
-  Hm.head = new THREE.Group(); Hm.head.position.y = .12; Hm.neck.add(Hm.head);
-  Hm.head.add(P(new THREE.SphereGeometry(.16, 16, 12), skin, 0, .14, 0));
-  Hm.head.add(P(new THREE.SphereGeometry(.165, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), hair, 0, .17, -.01));
+  Hm.hips = new THREE.Group(); Hm.hips.position.y = .92; player.add(Hm.hips);
+  Hm.hips.add(P(new THREE.BoxGeometry(.36, .18, .24), jeans, 0, 0, 0));
+  Hm.torso = new THREE.Group(); Hm.torso.position.y = .1; Hm.hips.add(Hm.torso);
+  Hm.torso.add(P(new THREE.BoxGeometry(.4, .5, .24), jacket, 0, .26, 0));
+  Hm.torso.add(P(new THREE.BoxGeometry(.2, .3, .03), shirt, 0, .3, .125));
+  Hm.torso.add(P(new THREE.BoxGeometry(.42, .05, .26), belt, 0, .02, 0));
+  Hm.neck = new THREE.Group(); Hm.neck.position.y = .52; Hm.torso.add(Hm.neck);
+  Hm.neck.add(P(new THREE.CylinderGeometry(.055, .065, .1, 12), skin, 0, .05, 0));
+  Hm.head = new THREE.Group(); Hm.head.position.y = .14; Hm.neck.add(Hm.head);
+  Hm.head.add(P(new THREE.SphereGeometry(.12, 20, 16), skin, 0, .13, 0));
+  Hm.head.add(P(new THREE.SphereGeometry(.127, 20, 12, 0, Math.PI * 2, 0, Math.PI * .6), hair, 0, .15, -.012));
+  for (const s of [-1, 1]) {
+    Hm.head.add(P(new THREE.SphereGeometry(.025, 10, 8), skin, s * .12, .13, 0));
+    Hm.head.add(P(new THREE.SphereGeometry(.024, 10, 8), white, s * .045, .155, .1));
+    Hm.head.add(P(new THREE.SphereGeometry(.013, 8, 6), iris, s * .045, .155, .122));
+    Hm.head.add(P(new THREE.BoxGeometry(.05, .012, .012), brow, s * .045, .19, .112));
+  }
+  const nose = P(new THREE.ConeGeometry(.018, .04, 8), skin, 0, .12, .125); nose.rotation.x = Math.PI / 2;
+  Hm.head.add(nose);
+  Hm.head.add(P(new THREE.BoxGeometry(.05, .01, .01), lip, 0, .08, .115));
   Hm.arms = [-1, 1].map(s => {
-    const sh = new THREE.Group(); sh.position.set(s * .27, .44, 0); Hm.torso.add(sh);
-    sh.add(P(new THREE.CapsuleGeometry(.07, .34, 4, 8), cloth, 0, -.22, 0));
+    const sh = new THREE.Group(); sh.position.set(s * .25, .43, 0); Hm.torso.add(sh);
+    sh.add(P(new THREE.CapsuleGeometry(.065, .22, 4, 8), jacket, 0, -.2, 0));
     const el = new THREE.Group(); el.position.y = -.4; sh.add(el);
-    el.add(P(new THREE.CapsuleGeometry(.06, .3, 4, 8), skin, 0, -.19, 0));
+    el.add(P(new THREE.CapsuleGeometry(.055, .2, 4, 8), jacket, 0, -.18, 0));
+    el.add(P(new THREE.SphereGeometry(.05, 10, 8), skin, 0, -.38, 0));
     return {sh, el};
   });
   Hm.legs = [-1, 1].map(s => {
-    const hp = new THREE.Group(); hp.position.set(s * .11, 0, 0); Hm.hips.add(hp);
-    hp.add(P(new THREE.CapsuleGeometry(.09, .36, 4, 8), pants, 0, -.22, 0));
-    const kn = new THREE.Group(); kn.position.y = -.42; hp.add(kn);
-    kn.add(P(new THREE.CapsuleGeometry(.07, .36, 4, 8), pants, 0, -.2, 0));
-    kn.add(P(new THREE.BoxGeometry(.13, .08, .26), shoe, 0, -.44, .05));
+    const hp = new THREE.Group(); hp.position.set(s * .1, 0, 0); Hm.hips.add(hp);
+    hp.add(P(new THREE.CapsuleGeometry(.08, .28, 4, 8), jeans, 0, -.22, 0));
+    const kn = new THREE.Group(); kn.position.y = -.44; hp.add(kn);
+    kn.add(P(new THREE.CapsuleGeometry(.065, .3, 4, 8), jeans, 0, -.22, 0));
+    kn.add(P(new THREE.BoxGeometry(.13, .08, .26), shoe, 0, -.42, .05));
     return {hp, kn};
   });
   Hm.phase = 0;
   human = Hm;
 }
 function animHuman(dt, sp, air) {
-  H = human;
+  const H = human;
   H.phase += dt * sp * 2.2;
   const a = Math.min(.9, sp * .28);
   H.legs.forEach((l, i) => {
@@ -434,6 +503,28 @@ function animHuman(dt, sp, air) {
     l.kn.rotation.x = air ? .6 : Math.max(0, -sw) * a * 1.2;
   });
   H.arms.forEach((r, i) => { r.sh.rotation.x = air ? -2.6 : -Math.sin(H.phase + i * Math.PI) * a * .9; });
+}
+function findBones(root) {
+  const f = re => { let found = null; root.traverse(o => { if (!found && o.isBone && re.test(o.name)) found = o; }); return found; };
+  bones = {
+    lArm: f(/left.?arm$/i), rArm: f(/right.?arm$/i),
+    lThigh: f(/left.?up.?leg$/i), rThigh: f(/right.?up.?leg$/i),
+    lShin: f(/left.?leg$/i), rShin: f(/right.?leg$/i)
+  };
+}
+/* GLB karakterde havada zıplama pozu: kemiklere ek dönüş */
+function applyAirPose(dt, air) {
+  if (!mixer || !model) return;
+  if (!bones) findBones(model);
+  airBlend += ((air ? 1 : 0) - airBlend) * Math.min(1, dt * 12);
+  const k = airBlend;
+  if (k < .01) return;
+  if (bones.lArm) bones.lArm.rotateX(-1.1 * k);
+  if (bones.rArm) bones.rArm.rotateX(-1.1 * k);
+  if (bones.lThigh) bones.lThigh.rotateX(-.5 * k);
+  if (bones.rThigh) bones.rThigh.rotateX(-.5 * k);
+  if (bones.lShin) bones.lShin.rotateX(.9 * k);
+  if (bones.rShin) bones.rShin.rotateX(.9 * k);
 }
 function animateChar(dt, sp, air) {
   if (mixer) {
@@ -447,19 +538,20 @@ function animateChar(dt, sp, air) {
 function initAudio() {
   if (audio) return;
   const AC = new (window.AudioContext || window.webkitAudioContext)();
-  const master = AC.createGain(); master.gain.value = .5; master.connect(AC.destination);
-  const eng = AC.createOscillator(); eng.type = 'sawtooth';
+  const master = AC.createGain(); master.gain.value = muted ? 0 : st.vol; master.connect(AC.destination);
+  const eng = AC.createOscillator(); eng.type = 'triangle'; eng.frequency.value = 38;
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
   const eg = AC.createGain(); eg.gain.value = 0;
-  eng.connect(eg).connect(master); eng.start();
+  eng.connect(lp).connect(eg).connect(master); eng.start();
   const nb = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = nb.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const ns = AC.createBufferSource(); ns.buffer = nb; ns.loop = true;
-  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
-  const wg = AC.createGain(); wg.gain.value = .06;
-  ns.connect(lp).connect(wg).connect(master); ns.start();
+  const wlp = AC.createBiquadFilter(); wlp.type = 'lowpass'; wlp.frequency.value = 300;
+  const wg = AC.createGain(); wg.gain.value = .02;
+  ns.connect(wlp).connect(wg).connect(master); ns.start();
   audio = {AC, master, eng, eg};
 }
-function beep(f, dur, type = 'square', vol = .15) {
+function beep(f, dur, type = 'sine', vol = .08) {
   if (!audio) return;
   const {AC, master} = audio;
   const o = AC.createOscillator(), g = AC.createGain();
@@ -470,15 +562,12 @@ function beep(f, dur, type = 'square', vol = .15) {
 }
 function updateEngine(speed) {
   if (!audio) return;
-  audio.eng.frequency.value = 40 + speed * 6;
-  audio.eg.gain.value = driving ? .05 + Math.min(.12, speed * .006) : 0;
+  const n = audio.AC.currentTime;
+  audio.eng.frequency.setTargetAtTime(38 + speed * 3.2, n, .12);
+  audio.eg.gain.setTargetAtTime(driving ? Math.min(.06, .02 + speed * .0015) : 0, n, .15);
 }
-$('snd').addEventListener('click', () => {
-  initAudio();
-  muted = !muted;
-  audio.master.gain.value = muted ? 0 : .5;
-  $('snd').textContent = 'Ses: ' + (muted ? 'kapalı' : 'açık');
-});
+function setVolume() { if (audio) audio.master.gain.value = muted ? 0 : st.vol; }
+$('snd').addEventListener('click', () => { initAudio(); muted = !muted; setVolume(); $('snd').textContent = muted ? 'Ses kapalı' : 'Ses'; });
 
 /* ================= Girdi ================= */
 window.addEventListener('keydown', e => {
@@ -488,55 +577,159 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyH') IN.honkReq = true;
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
-function hold(btn, key) {
-  btn.addEventListener('pointerdown', e => { e.preventDefault(); IN[key] = true; });
-}
-hold($('bRun'), 'run');
-hold($('bGas'), 'gas');
-hold($('bBrake'), 'brake');
-hold($('bHand'), 'hand');
-hold($('bDrift'), 'drift');
-hold($('bLeft'), 'left');
-hold($('bRight'), 'right');
-$('bJump').addEventListener('pointerdown', () => IN.jumpReq = true);
-$('bE').addEventListener('pointerdown', e => { e.preventDefault(); IN.interactReq = true; });
-$('bExit').addEventListener('pointerdown', e => { e.preventDefault(); IN.interactReq = true; });
-$('bHorn').addEventListener('pointerdown', () => IN.honkReq = true);
-function releaseHolds() {
-  IN.run = IN.gas = IN.brake = IN.hand = IN.drift = IN.left = IN.right = false;
-}
-window.addEventListener('pointerup', releaseHolds);
-window.addEventListener('pointercancel', releaseHolds);
 
+/* Basılı tutulan tuş: yalnızca kendi parmağı kalkınca bırakılır */
+function hold(btn, key) {
+  const off = () => { IN[key] = false; };
+  btn.addEventListener('pointerdown', e => {
+    if (editMode) return;
+    e.preventDefault(); btn.setPointerCapture(e.pointerId); IN[key] = true;
+  });
+  btn.addEventListener('pointerup', off);
+  btn.addEventListener('pointercancel', off);
+  btn.addEventListener('lostpointercapture', off);
+}
+function tap(btn, fn) {
+  btn.addEventListener('pointerdown', e => { if (editMode) return; e.preventDefault(); fn(); });
+}
+hold($('bRun'), 'run'); hold($('bGas'), 'gas'); hold($('bBrake'), 'brake'); hold($('bHand'), 'hand');
+hold($('bDrift'), 'drift'); hold($('bLeft'), 'left'); hold($('bRight'), 'right');
+tap($('bJump'), () => IN.jumpReq = true);
+tap($('bE'), () => IN.interactReq = true);
+tap($('bExit'), () => IN.interactReq = true);
+tap($('bHorn'), () => IN.honkReq = true);
+
+/* Joystick: kendi elemanına bağlı, sürükleyince ortalanır */
 const joyEl = $('joy'), knob = $('knob');
-let joyId = null, lookId = null, lx = 0, ly = 0;
+let joyId = null;
 const joyV = {x: 0, y: 0};
+function moveJoy(e) {
+  const r = joyEl.getBoundingClientRect();
+  let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const R = r.width * .36, len = Math.hypot(dx, dy);
+  if (len > R) { dx *= R / len; dy *= R / len; }
+  joyV.x = dx / R; joyV.y = dy / R;
+  knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+}
+joyEl.addEventListener('pointerdown', e => {
+  if (editMode) return;
+  e.preventDefault(); joyId = e.pointerId; joyEl.setPointerCapture(e.pointerId); moveJoy(e);
+});
+joyEl.addEventListener('pointermove', e => { if (e.pointerId === joyId) moveJoy(e); });
+const endJoy = e => {
+  if (e.pointerId !== joyId) return;
+  joyId = null; joyV.x = 0; joyV.y = 0; knob.style.transform = 'translate(-50%,-50%)';
+};
+joyEl.addEventListener('pointerup', endJoy);
+joyEl.addEventListener('pointercancel', endJoy);
+
+/* Kamera: ekranın boş yerini sürükleme (kontrol, menü ve HUD hariç) */
+let lookId = null, lx = 0, ly = 0;
 window.addEventListener('pointerdown', e => {
-  if (e.target.closest('button,select,input') || !S.started) return;
-  if (!driving && e.clientX < window.innerWidth * .5) joyId = e.pointerId;
-  else { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; }
+  if (editMode || !S.started || paused) return;
+  if (e.target.closest('.ctl,#menu,#editBar,#stats,#end,#load')) return;
+  lookId = e.pointerId; lx = e.clientX; ly = e.clientY;
 });
 window.addEventListener('pointermove', e => {
-  if (e.pointerId === joyId) {
-    const r = joyEl.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const len = Math.hypot(dx, dy), R = 55;
-    if (len > R) { dx *= R / len; dy *= R / len; }
-    joyV.x = dx / R; joyV.y = dy / R;
-    knob.style.transform = `translate(${dx}px,${dy}px)`;
-  }
-  if (e.pointerId === lookId) {
-    yaw -= (e.clientX - lx) * .007 * settings.sens;
-    pitch = clamp(pitch + (e.clientY - ly) * .004, .08, 1.0);
-    lx = e.clientX; ly = e.clientY;
-  }
+  if (e.pointerId !== lookId) return;
+  yaw -= (e.clientX - lx) * .007 * st.sens;
+  pitch = clamp(pitch + (e.clientY - ly) * .004, .08, 1);
+  lx = e.clientX; ly = e.clientY;
 });
-function endPointer(e) {
-  if (e.pointerId === joyId) { joyId = null; joyV.x = 0; joyV.y = 0; knob.style.transform = ''; }
-  if (e.pointerId === lookId) lookId = null;
+const endLook = e => { if (e.pointerId === lookId) lookId = null; };
+window.addEventListener('pointerup', endLook);
+window.addEventListener('pointercancel', endLook);
+
+/* ================= Kontrol düzeni (sürükle, boyut, görünürlük) ================= */
+function sizeOf(k) {
+  const b = st.btn;
+  if (k === 'joy') return [b * 1.6, b * 1.6];
+  if (k === 'bGas') return [b, b * 1.35];
+  if (k === 'bE' || k === 'bExit') return [b * 2.1, b * .7];
+  return [b, b];
 }
-window.addEventListener('pointerup', endPointer);
-window.addEventListener('pointercancel', endPointer);
+function placeCtl(el) {
+  const k = el.dataset.k, [w, h] = sizeOf(k);
+  const p = st.layout[k] || DEF[k];
+  const x = clamp(p[0] * innerWidth, 0, innerWidth - w), y = clamp(p[1] * innerHeight, 0, innerHeight - h);
+  Object.assign(el.style, {left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px'});
+}
+function layoutAll() {
+  document.querySelectorAll('.ctl').forEach(el => {
+    const k = el.dataset.k;
+    placeCtl(el);
+    const modeOK = driving ? CAR_K.has(k) : FOOT_K.has(k);
+    const show = editMode || ((st.vis[k] !== false) && modeOK);
+    el.classList.toggle('hide', !show);
+    el.classList.toggle('editing', editMode);
+    el.classList.toggle('dim', editMode && st.vis[k] === false);
+  });
+  $('eSize').value = st.btn;
+}
+let dragEl = null, dragOff = [0, 0];
+document.addEventListener('pointerdown', e => {
+  if (!editMode) return;
+  const el = e.target.closest('.ctl');
+  if (!el) return;
+  dragEl = el;
+  const r = el.getBoundingClientRect();
+  dragOff = [e.clientX - r.left, e.clientY - r.top];
+  el.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+document.addEventListener('pointermove', e => {
+  if (!dragEl) return;
+  const [w, h] = sizeOf(dragEl.dataset.k);
+  dragEl.style.left = clamp(e.clientX - dragOff[0], 0, innerWidth - w) + 'px';
+  dragEl.style.top = clamp(e.clientY - dragOff[1], 0, innerHeight - h) + 'px';
+});
+document.addEventListener('pointerup', () => {
+  if (!dragEl) return;
+  const r = dragEl.getBoundingClientRect();
+  st.layout[dragEl.dataset.k] = [r.left / innerWidth, r.top / innerHeight];
+  dragEl = null; saveSt();
+});
+function buildEditList() {
+  const list = $('editList');
+  list.innerHTML = '';
+  for (const [k, label] of CTL.map(c => [c[0], c[1]])) {
+    const lb = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = st.vis[k] !== false;
+    cb.addEventListener('change', () => { st.vis[k] = cb.checked; saveSt(); layoutAll(); });
+    lb.append(cb, document.createTextNode(' ' + label));
+    list.appendChild(lb);
+  }
+}
+function setEdit(on) {
+  editMode = on; paused = on;
+  $('editBar').classList.toggle('hide', !on);
+  $('menu').classList.add('hide');
+  if (on) buildEditList();
+  layoutAll();
+}
+$('eSize').addEventListener('input', e => { st.btn = +e.target.value; saveSt(); layoutAll(); syncMenu(); });
+$('eReset').addEventListener('click', () => { st.layout = {}; st.vis = {}; saveSt(); buildEditList(); layoutAll(); });
+$('eDone').addEventListener('click', () => setEdit(false));
+
+/* ================= Menü ================= */
+function syncMenu() {
+  $('sFov').value = st.fov; $('vFov').textContent = st.fov;
+  $('sSens').value = st.sens; $('vSens').textContent = st.sens.toFixed(1);
+  $('sBtn').value = st.btn; $('vBtn').textContent = st.btn;
+  $('sVol').value = st.vol; $('vVol').textContent = Math.round(st.vol * 100) + '%';
+}
+function openMenu() { if (!S.started || S.over) return; paused = true; syncMenu(); $('menu').classList.remove('hide'); }
+function closeMenu() { paused = false; $('menu').classList.add('hide'); }
+$('menuBtn').addEventListener('click', openMenu);
+$('mResume').addEventListener('click', closeMenu);
+$('mLayout').addEventListener('click', () => setEdit(true));
+$('mRestart').addEventListener('click', () => location.reload());
+$('again').addEventListener('click', () => location.reload());
+$('sFov').addEventListener('input', e => { st.fov = +e.target.value; camera.fov = st.fov; camera.updateProjectionMatrix(); saveSt(); syncMenu(); });
+$('sSens').addEventListener('input', e => { st.sens = +e.target.value; saveSt(); syncMenu(); });
+$('sBtn').addEventListener('input', e => { st.btn = +e.target.value; saveSt(); layoutAll(); syncMenu(); });
+$('sVol').addEventListener('input', e => { st.vol = +e.target.value; saveSt(); setVolume(); syncMenu(); });
 
 /* ================= Diyalog ================= */
 const sayQ = []; let sayBusy = false;
@@ -551,26 +744,20 @@ function nextSay() {
 
 /* ================= Görev / etkileşim ================= */
 function canRide() {
-  if (!parkedTaxi) return false;
+  if (!parkedTaxi || !S.started || S.over) return false;
   if (driving) return true;
-  return S.started && !S.over && Math.hypot(player.position.x - parkedTaxi.position.x, player.position.z - parkedTaxi.position.z) < 3.2;
+  return Math.hypot(player.position.x - parkedTaxi.position.x, player.position.z - parkedTaxi.position.z) < 3.2;
 }
 function enterCar() {
   driving = true; drivenCar = parkedTaxi; carYaw = parkedTaxi.rotation.y; driveYaw0 = yaw;
-  carVel.x = 0; carVel.z = 0;
+  carVel.x = 0; carVel.z = 0; steerVis = 0;
   player.visible = false;
-  joyEl.classList.add('hide');
-  $('footBtns').classList.add('hide');
-  $('carLeft').classList.remove('hide'); $('carRight').classList.remove('hide');
-  say('Taksiye bindin. Yön tuşlarıyla sür; GAZ, FREN, EL FRENİ ve DRİFT tuşlarını kullan.', 4200);
+  say('Taksiye bindin. Yön tuşları ile sür; GAZ, FREN, EL FRENİ ve DRİFT tuşlarını kullan.', 4200);
 }
 function exitCar() {
   driving = false; player.visible = true;
   player.position.set(drivenCar.position.x, 0, drivenCar.position.z + 2.4);
   carVel.x = 0; carVel.z = 0;
-  joyEl.classList.remove('hide');
-  $('footBtns').classList.remove('hide');
-  $('carLeft').classList.add('hide'); $('carRight').classList.add('hide');
   say('Araçtan indin.', 2200);
 }
 function interact() {
@@ -630,12 +817,12 @@ function walkUpdate(dt) {
   }
   if (onGround && moving) {
     walkDist += sp * dt;
-    if (walkDist > 2) { walkDist = 0; beep(120, .05, 'triangle', .08); }
+    if (walkDist > 2) { walkDist = 0; beep(120, .05, 'triangle', .05); }
   }
   animateChar(dt, moving ? sp : 0, !onGround);
 }
 
-/* ================= Araç sürüşü: yön, gaz, fren, el freni, drift ================= */
+/* ================= Araç sürüşü ================= */
 function driveUpdate(dt) {
   const c = drivenCar;
   const fx = Math.sin(carYaw), fz = Math.cos(carYaw), rx = Math.cos(carYaw), rz = -Math.sin(carYaw);
@@ -649,10 +836,10 @@ function driveUpdate(dt) {
   const steer = ((IN.right || keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((IN.left || keys.KeyA || keys.ArrowLeft) ? 1 : 0);
   steerVis += (steer - steerVis) * Math.min(1, dt * 8);
 
-  if (gas) vF += 11 * dt;
+  if (gas) vF += 14 * dt;
   if (brk) vF += (vF > .5 ? -20 : -6) * dt;
-  vF = clamp(vF, -8, 26);
-  vF *= 1 - (.15 + (hand ? 1.8 : 0)) * dt;
+  vF = clamp(vF, -8, 30);
+  vF *= 1 - (.12 + (hand ? 1.8 : 0)) * dt;
 
   const grip = (hand || drift) ? 1.2 : 9;
   vR *= Math.exp(-grip * dt);
@@ -674,7 +861,7 @@ function driveUpdate(dt) {
     if (!o.visible) continue;
     const dx = c.position.x - o.position.x, dz = c.position.z - o.position.z, d = Math.hypot(dx, dz);
     if (d < 2.4) {
-      carVel.x *= -.3; carVel.z *= -.3; shake = .8; beep(90, .15, 'sine', .3);
+      carVel.x *= -.3; carVel.z *= -.3; shake = .8; beep(90, .15, 'sine', .15);
       const k = (2.4 - d) / Math.max(d, .001);
       c.position.x += dx * k; c.position.z += dz * k;
     }
@@ -683,7 +870,7 @@ function driveUpdate(dt) {
     const dx = k.b.position.x - c.position.x, dz = k.b.position.z - c.position.z;
     if (Math.hypot(dx, dz) < 1.6) k.b.applyImpulse(new CANNON.Vec3(carVel.x * .3, 1, carVel.z * .3), k.b.position);
   }
-  if (IN.honkReq) { beep(520, .4, 'square', .2); IN.honkReq = false; }
+  if (IN.honkReq) { beep(440, .35, 'sine', .08); IN.honkReq = false; }
 
   animCar(c, dt, vF, steerVis);
   updateEngine(Math.abs(vF));
@@ -692,10 +879,9 @@ function driveUpdate(dt) {
   $('spd').textContent = `${Math.round(Math.abs(vF) * 3.6)} km/s`;
 }
 
-/* ================= Dünya güncellemesi ================= */
+/* ================= Dünya ================= */
 function updateWorld(dt) {
-  const water = scene.userData.water;
-  const wp = water.geometry.attributes.position;
+  const wp = scene.userData.water.geometry.attributes.position;
   for (let i = 0; i < wp.count; i++) wp.setZ(i, Math.sin(t * 1.3 + wp.getX(i) * .08) * .12 + Math.cos(t * .9 + wp.getY(i) * .2) * .08);
   wp.needsUpdate = true;
 
@@ -722,9 +908,9 @@ function updateWorld(dt) {
     k.box.rotation.y += dt * 1.5;
     k.box.position.y = .9 + Math.sin(t * 2 + i) * .12;
   });
-  const tower = scene.userData.tower;
-  tower.userData.ring.visible = S.stage === 3;
-  tower.userData.ring.scale.setScalar(1 + Math.sin(t * 3) * .05);
+  const ring = scene.userData.towerRing;
+  ring.visible = S.stage === 3;
+  ring.scale.setScalar(1 + Math.sin(t * 3) * .05);
 }
 
 /* ================= Kamera ================= */
@@ -783,24 +969,22 @@ function updateHUD() {
   $('tm').textContent = `${m}:${String(s).padStart(2, '0')}`;
   $('tm').classList.toggle('red', S.time < 60);
 
+  if (driving !== lastDriving) { lastDriving = driving; layoutAll(); }
   const ride = canRide();
   const bE = $('bE');
-  if (driving) bE.textContent = 'İNE (E)';
-  else if (ride && !nearNow) bE.textContent = 'BİN (E)';
-  else bE.textContent = 'ETKİLEŞİM (E)';
+  bE.textContent = driving ? 'İNE (E)' : (ride && !nearNow ? 'BİN (E)' : 'ETKİLEŞİM (E)');
   bE.classList.toggle('on', !driving && (nearNow || ride));
-  const interactTap = (IN.interactReq) ? true : false;
-  if (interactTap) { IN.interactReq = false; interact(); }
+  if (IN.interactReq) { IN.interactReq = false; interact(); }
 }
 
 /* ================= Yükleme ================= */
-let loaded = false;
 function setProgress(p) { $('fill').style.width = Math.round(p * 100) + '%'; }
-function badge(msg) { const e = $('err'); e.textContent = msg; e.style.display = 'block'; }
-function finishLoad() {
-  loaded = true; setProgress(1);
-  $('lt').textContent = 'Hazır';
-  $('go').classList.remove('hide');
+let badgeTimer = null;
+function badge(msg, ms = 7000) {
+  const e = $('err');
+  e.textContent = msg; e.style.display = 'block';
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(() => { e.style.display = 'none'; }, ms);
 }
 window.addEventListener('error', e => badge('Hata: ' + String(e.message).slice(0, 120)));
 function loadGltf(url, timeoutMs) {
@@ -814,14 +998,18 @@ function loadGltf(url, timeoutMs) {
 
 buildWorld();
 buildCrates();
+layoutAll();
 applyQuality();
+syncMenu();
+camera.fov = st.fov; camera.updateProjectionMatrix();
+setVolume();
 
 (async () => {
   setProgress(.05);
   try {
-    prepareCarTemplate(await loadGltf(CAR_URL, 6000));
+    prepareCarTemplate(await loadGltf(CAR_URL, 8000));
   } catch (e) {
-    badge('car.glb yüklenemedi, yedek araç kullanılıyor. Dosyayı game.js ile aynı klasöre koy.');
+    badge('car.glb bulunamadı (' + CAR_URL + '). Yedek araç kullanılıyor; dosyanın index.html ile aynı klasörde ve adının tam olarak car.glb olduğundan emin ol.', 12000);
   }
   buildCars();
   applyQuality();
@@ -829,66 +1017,18 @@ applyQuality();
   try {
     attachModel(await loadGltf(CHAR_URL, 4000));
   } catch (e) {
-    try {
-      attachModel(await loadGltf(SOLDIER_URL, 5000));
-    } catch (e2) {
-      badge('Karakter yüklenemedi, yedek model kullanılıyor.');
-      attachHuman();
-    }
+    attachHuman();
   }
-  finishLoad();
+  setProgress(1);
+  $('lt').textContent = 'Hazır';
+  $('go').classList.remove('hide');
 })();
 
 $('go').addEventListener('click', () => {
   $('load').classList.add('hide');
-  S.started = true; initAudio();
+  S.started = true; initAudio(); setVolume();
   LINES.intro.forEach(l => say(l, 4200));
 });
-$('again').addEventListener('click', () => location.reload());
-
-/* ================= Zıplama pozu (bone üstüne ek dönüş) ================= */
-function findBones(root) {
-  const f = re => { let found = null; root.traverse(o => { if (!found && o.isBone && re.test(o.name)) found = o; }); return found; };
-  bones = {
-    lArm: f(/left.?arm$/i), rArm: f(/right.?arm$/i),
-    lThigh: f(/left.?up.?leg$/i), rThigh: f(/right.?up.?leg$/i),
-    lShin: f(/left.?leg$/i), rShin: f(/right.?leg$/i)
-  };
-}
-function applyAirPose(dt, air) {
-  if (!mixer || !model) return;
-  if (!bones) findBones(model);
-  airBlend += ((air ? 1 : 0) - airBlend) * Math.min(1, dt * 12);
-  const k = airBlend;
-  if (k < .01) return;
-  if (bones.lArm) bones.lArm.rotateX(-1.1 * k);
-  if (bones.rArm) bones.rArm.rotateX(-1.1 * k);
-  if (bones.lThigh) bones.lThigh.rotateX(-.5 * k);
-  if (bones.rThigh) bones.rThigh.rotateX(-.5 * k);
-  if (bones.lShin) bones.lShin.rotateX(.9 * k);
-  if (bones.rShin) bones.rShin.rotateX(.9 * k);
-}
-
-/* ================= Ayarlar ================= */
-const settings = {fov: 48, btn: 74, sens: 1, lefty: false};
-try { Object.assign(settings, JSON.parse(localStorage.getItem('bogaz_settings') || '{}')); } catch (e) { /* yoksay */ }
-function saveSettings() { try { localStorage.setItem('bogaz_settings', JSON.stringify(settings)); } catch (e) { /* yoksay */ } }
-function applySettings() {
-  camera.fov = settings.fov; camera.updateProjectionMatrix();
-  document.documentElement.style.setProperty('--bs', settings.btn + 'px');
-  document.body.classList.toggle('lefty', !!settings.lefty);
-  $('sFov').value = settings.fov; $('sFovV').textContent = settings.fov;
-  $('sBtn').value = settings.btn; $('sBtnV').textContent = settings.btn;
-  $('sSens').value = settings.sens; $('sSensV').textContent = settings.sens.toFixed(1);
-  $('sLefty').checked = !!settings.lefty;
-}
-$('sFov').addEventListener('input', e => { settings.fov = +e.target.value; applySettings(); saveSettings(); });
-$('sBtn').addEventListener('input', e => { settings.btn = +e.target.value; applySettings(); saveSettings(); });
-$('sSens').addEventListener('input', e => { settings.sens = +e.target.value; applySettings(); saveSettings(); });
-$('sLefty').addEventListener('change', e => { settings.lefty = e.target.checked; applySettings(); saveSettings(); });
-$('gear').addEventListener('click', () => { paused = true; $('settings').classList.remove('hide'); });
-$('sClose').addEventListener('click', () => { paused = false; $('settings').classList.add('hide'); saveSettings(); });
-applySettings();
 
 /* ================= Döngü ================= */
 const clock = new THREE.Clock();
