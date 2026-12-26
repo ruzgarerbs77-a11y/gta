@@ -609,10 +609,10 @@ async function setModel(gltf){
   if (window.bikeKey === MT09) prepareMT09(gltf); else await realColors(gltf);
   source = gltf.scene;
   let saved = null;
-  try{ saved = JSON.parse(localStorage.getItem(window.bikeKey)); }catch(e){}
+  try{ if (window.bikeKey === 'modifiyeli_cg 2' && !localStorage.getItem('cgfix')){ localStorage.removeItem(window.bikeKey); localStorage.setItem('cgfix',1); } saved = JSON.parse(localStorage.getItem(window.bikeKey)); }catch(e){}
   const size = new THREE.Box3().setFromObject(source).getSize(V());
   // Her motorun burnu farklı yöne bakıyor, doğru açı burada
-  const FRONT = {'modifiyeli_cg 2':0, mt25:0, mt07:-Math.PI/2, 'suziki-v2':Math.PI, 'motorcycle_yamaha_-_mt_07_2024':Math.PI/2, 'ImageToStl.com_mt09':-Math.PI/2};
+  const FRONT = {'modifiyeli_cg 2':Math.PI, mt25:0, mt07:-Math.PI/2, 'suziki-v2':Math.PI, 'motorcycle_yamaha_-_mt_07_2024':Math.PI/2, 'ImageToStl.com_mt09':-Math.PI/2};
   const fresh = saved?.v === 3;
   yaw = (fresh ? saved.yaw : FRONT[window.bikeKey]) ?? (size.x > size.z ? Math.PI/2 : 0);
   $('len').value = fresh ? saved.len : 1.75;
@@ -1527,13 +1527,14 @@ horn.hidden = true; horn.style.cssText = 'position:fixed;left:50%;transform:tran
 const trickB = act('trickB','Trick: Normal','270px'), winB = act('winB','Cam','210px');
 trickB.style.right = winB.style.right = '20px';
 const TR = ['Normal','Ayakta','Üstüne yatma','Gidona oturma'];
+$('mount').addEventListener('click', () => { if (!riding){ trick = window.trick = 0; trickB.textContent = 'Trick: Normal'; } });
 trickB.onclick = () => { trick = (trick+1)%4; window.trick = trick; trickB.textContent = 'Trick: '+TR[trick]; };
 winB.onclick = () => winT = 1-winT;
 const oldPose = ridePose;
 ridePose = q => {
   if (!trick) return oldPose(q);
   const l = L(), k = riderScale(), sy = num('seatH')*l, sz = num('seatZ')*l, gy = num('gripY')*l, gz = num('gripZ')*l;
-  if (trick===2){ const h2 = V(0, sy+0.1*k, gz-0.72*k); skeleton(h2.clone().divideScalar(k), 1.45, [-1,1].map(s => V(s*0.12, h2.y+0.02, h2.z-0.86*k).divideScalar(k)), [-1,1].map(s => V(s*num('gripX')*l,gy+0.03,gz-0.07).divideScalar(k))); return; }
+  if (trick===2){ const h2 = V(0, sy+0.03*k, gz-0.72*k); skeleton(h2.clone().divideScalar(k), 1.45, [-1,1].map(s => V(s*0.12, h2.y-0.05, h2.z-0.86*k).divideScalar(k)), [-1,1].map(s => V(s*num('gripX')*l,gy+0.03,gz-0.07).divideScalar(k))); return; }
   const hip = trick===1 ? V(0,sy+0.27*k,sz+0.05) : V(0,gy+0.06*k,gz-0.04);
   const feet = pegs.map((p,i) => trick===3 ? V((i?1:-1)*0.18, gy-0.35*k, gz+0.45*k) : p.position.clone().add(V(0,0.07*k,0)));
   const hands = [-1,1].map(s => V(s*num('gripX')*l,gy+0.03,gz-0.07));
@@ -1688,13 +1689,14 @@ function burnout(dt){
 
 // character.glb (Character Creator ve Mixamo kemikleri)
 let ch = null, bones = {}, rest = [];
-loader.load('character.glb', g => {
+function loadChar(file){ loader.load(file, g => {
   const all = []; g.scene.traverse(o => o.isBone && all.push(o));
-  const clean = b => b.name.toLowerCase().replace(/cc_base_|mixamorig\d*|_\d+$/g,'').replace(/[^a-z]/g,'');
+  const clean = b => b.name.toLowerCase().replace(/_\d+$/,'').replace(/cc_base_|mixamorig\d*|bip01_/g,'').replace(/[^a-z]/g,'');
   const find = (...k) => { for (const n of k){ const b = all.find(o => clean(o) === n); if (b) return b; } };
   bones = { hips:find('hip','hips','pelvis'), spine:find('waist','spine'), head:find('head'),
     sides:['right','left'].map(s => { const c = s[0]; return [find(c+'thigh',s+'upleg'), find(c+'calf',s+'leg'), find(c+'foot',s+'foot'), find(c+'upperarm',s+'arm'), find(c+'forearm',s+'forearm'), find(c+'hand',s+'hand')]; }) };
   if (!bones.hips || !bones.head || bones.sides.flat().some(b => !b)) return msg('Karakter kemikleri eşleşmedi.');
+  if (ch) scene.remove(ch); armView = false;
   ch = new THREE.Group(); ch.add(g.scene); scene.add(ch); ch.updateMatrixWorld(true);
   ch.userData.s = 1.5/Math.max(0.001, bones.head.getWorldPosition(V()).y - bones.sides[0][2].getWorldPosition(V()).y);
   g.scene.traverse(o => o.frustumCulled = false);
@@ -1702,7 +1704,37 @@ loader.load('character.glb', g => {
   bones.neck = find('necktwist','neck');
   g.scene.traverse(m => { if (!m.isMesh) return; let n = ''; for (let p=m;p&&p!==g.scene;p=p.parent) n += p.name+' '; if (!m.isSkinnedMesh || /skate|board|kaykay|deck/i.test(n+m.material.name)) m.userData.hide = true; });
   g.scene.traverse(m => { if (m.userData.hide) m.visible = false; });
-}, undefined, () => msg('character.glb yüklenemedi.'));
+  wear0(file, g.scene);
+}, undefined, () => msg(file+' yüklenemedi.')); }
+// ---------- Kıyafetçi ----------
+const PARTS = {ust:'Üst', alt:'Alt', ayak:'Ayakkabı'};
+let outfit = {file:'character.glb', ust:'#ffffff', alt:'#ffffff', ayak:'#ffffff'}; try{ Object.assign(outfit, JSON.parse(localStorage.getItem('outfit'))); }catch(e){}
+let cloth = [];
+function wear0(file, root){
+  cloth = [];
+  if (file === 'character.glb') root.traverse(m => {
+    if (!m.isSkinnedMesh || /skin|eye|tongue|teeth/i.test(m.material.name)) return;
+    const g = m.geometry, count = {};
+    for (let i=0;i<g.attributes.position.count;i+=7){ const n = m.skeleton.bones[g.attributes.skinIndex.getX(i)].name.toLowerCase();
+      const k = /foot|toe/.test(n) ? 'ayak' : /thigh|calf|leg|pelvis|hip/.test(n) ? 'alt' : /spine|arm|clavicle|waist|breast|rib/.test(n) ? 'ust' : 'x'; count[k] = (count[k]||0)+1; }
+    const part = Object.keys(count).sort((a,b) => count[b]-count[a])[0];
+    if (part !== 'x'){ m.material = m.material.clone(); cloth.push([m.material, part, m.material.color.clone()]); }
+  });
+  paintCloth();
+}
+function paintCloth(){ cloth.forEach(([m,p,c]) => m.color.copy(c).multiply(new THREE.Color(outfit[p]))); try{ localStorage.setItem('outfit', JSON.stringify(outfit)); }catch(e){} }
+const shop = document.createElement('div'); shop.id = 'shop'; shop.hidden = true;
+shop.style.cssText = 'position:fixed;z-index:9;left:10px;top:10px;bottom:10px;width:260px;overflow:auto;background:#111e;color:#fff;border-radius:14px;padding:12px;font:600 14px system-ui;touch-action:pan-y';
+shop.innerHTML = '<b>👕 KIYAFETÇİ</b><p>Sürücü</p>' + [['character.glb','Sürücü 1'],['a.v.a_karakter.glb','Sürücü 2']].map(([f,n]) => `<button data-f="${f}">${n}</button> `).join('')
+  + Object.entries(PARTS).map(([k,n]) => `<p>${n}</p>` + ['#ffffff','#e11d48','#2563eb','#16a34a','#facc15','#333333'].map(c => `<button data-p="${k}" data-c="${c}" aria-label="${n} ${c}" style="background:${c};width:34px;height:34px;border:1px solid #fff8;margin:0 2px"></button>`).join('')).join('')
+  + '<p><button id="exit" style="width:100%;background:#b91c1c">Çıkış</button></p>';
+document.body.append(shop);
+shop.onclick = e => { const d = e.target.dataset;
+  if (e.target.id === 'exit') shop.hidden = true;
+  else if (d.f && d.f !== outfit.file){ outfit.file = d.f; paintCloth(); cloth = []; loadChar(d.f); }
+  else if (d.p){ outfit[d.p] = d.c; paintCloth(); } };
+const shopB = document.createElement('button'); shopB.textContent = 'Kıyafet'; shopB.onclick = () => shop.hidden = !shop.hidden; $('tools').append(shopB);
+loadChar(outfit.file);
 const wp = o => o.getWorldPosition(V());
 function aim(bone, child, dir){
   if (!bone || !child) return;
@@ -1930,10 +1962,11 @@ carMenu = () => {
       }catch(e){ msg(name+'.glb bulunamadı.'); }
     });
     grid.append(b);
-    thumb(name, async () => { const g = await loadBike(name); if (name === MT09) prepareMT09(g); else await realColors(g); return g.scene; }, {'ImageToStl.com_mt09':-Math.PI/2, 'modifiyeli_cg 2':0, mt25:0, mt07:-Math.PI/2, 'suziki-v2':Math.PI, 'motorcycle_yamaha_-_mt_07_2024':Math.PI/2}[name], im);
+    thumb(name, async () => { const g = await loadBike(name); if (name === MT09) prepareMT09(g); else await realColors(g); return g.scene; }, {'ImageToStl.com_mt09':-Math.PI/2, 'modifiyeli_cg 2':Math.PI, mt25:0, mt07:-Math.PI/2, 'suziki-v2':Math.PI, 'motorcycle_yamaha_-_mt_07_2024':Math.PI/2}[name], im);
   });
 };
 // Güneş, gölge, kuşlar
+const fill = new THREE.DirectionalLight(0xffffff, 0.6); fill.position.set(0,1,1); fill.target.position.set(0,0,-1); camera.add(fill, fill.target); scene.add(camera);
 const disc = new THREE.Mesh(new THREE.SphereGeometry(7,16,12), new THREE.MeshBasicMaterial({color:0xfff1a8, fog:false})); scene.add(disc, sun.target);
 Object.assign(sun.shadow.camera, {left:-35, right:35, top:35, bottom:-35, far:150}); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
 const wing = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0,0,0.12, 0,0,-0.12, 0.5,0,0],3));
@@ -1950,7 +1983,7 @@ renderer.render = (s,c) => {
     const to = land ? V(hx + (o.i%5)-2, 0.18, hz + (o.i%7)-3) : V(hx + Math.cos(T+o.i*0.07)*35, 13 + f*3 + Math.sin(t+o.i), hz + Math.sin(T+o.i*0.07)*35);
     const d = to.clone().sub(o.g.position); if (d.length() > 0.3){ o.g.rotation.y = Math.atan2(d.x,d.z); o.g.position.addScaledVector(d, 0.02); }
     const flap = land && d.length() < 1 ? -0.3 : Math.sin(t*11+o.i)*0.7; o.a.rotation.z = flap; o.b.rotation.z = -flap; });
-  if (sun.castShadow && tick++ % 40 === 0) s.traverse(m => { if (m.isMesh && m.material !== birdMat && m !== disc){ m.castShadow = m.receiveShadow = true; } });
+  if (sun.castShadow && tick++ % 40 === 0) s.traverse(m => { if (m.isMesh && m.material !== birdMat && m !== disc){ m.castShadow = true; let own = false; m.traverseAncestors(a => own ||= a === bike || a === rider || a === car || a === ch); m.receiveShadow = !own; } });
   draw5(s,c);
 };
 // Hava
