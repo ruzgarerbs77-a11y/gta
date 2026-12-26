@@ -185,7 +185,7 @@ function skeleton(hip, bend, feet, hands){
 }
 function walkPose(p, amt){
   const foot = (side, q) => V(side*0.12, 0.07 + Math.max(0, Math.cos(q))*0.2*amt, Math.sin(q)*0.35*amt);
-  const hand = (side, q) => V(side*0.3, 0.88, Math.sin(q)*0.28*amt);
+  const hand = (side, q) => V(side*0.25, 0.8, 0.03 + Math.sin(q)*0.26*amt);
   skeleton(V(0, 0.91, 0), 0.08*amt, [foot(-1,p), foot(1,p+Math.PI)], [hand(-1,p+Math.PI), hand(1,p)]);
 }
 scene.add(rider);
@@ -211,7 +211,7 @@ function ridePose(q){
     if (steer) g.sub(steer.position).applyQuaternion(q).add(steer.position);
     return loc(g);
   });
-  skeleton(hip, 0.6 + riderLean, feet, hands);
+  skeleton(hip, 0.48 + riderLean, feet, hands);
 }
 
 // ---------- Basık (yere yaklaştırma) ----------
@@ -919,6 +919,8 @@ const clock = new THREE.Clock();
 const axis = V(0, Math.cos(0.42), -Math.sin(0.42)); // eğik direksiyon ekseni
 let speed = 0, steerAngle = 0, wheelAngle = 0, wheelie = 0, step = 0;
 const damp = (a,b,k,dt) => a + (b-a)*(1 - Math.exp(-k*dt));
+// Gaz kesilince rüzgar + teker direnci: 200 km/sa'ten durmak yaklaşık 45 saniye
+const coast = (v,dt) => Math.sign(v)*Math.max(0, Math.abs(v) - (0.7 + 0.0008*v*v)*dt);
 
 // ---------- Kaza ----------
 const CRASH_SPEED = 20/3.6;
@@ -966,27 +968,31 @@ renderer.setAnimationLoop(() => {
   const stand = riding && held.gas && held.brake && Math.abs(speed) < 2; // fren + gaz: olduğu yerde lastik sarma
   let want = 0;
   if (riding && held.gas && !held.wheelie && wheelie < 0.15 && speed > -0.5)
-    want = stand ? 1 : held.brake ? 0 : Math.max(1 - speed/16, turn && speed < 32 ? 0.45 : 0);
+    want = stand ? 1 : held.brake ? 0 : Math.max(1 - speed/9, turn && speed < 14 ? 0.35 : 0);
   slip = riding ? damp(slip, clamp(want,0,1), want > slip ? 9 : 4, dt) : 0;
   if (stand) speed *= Math.exp(-12*dt);
   else {
     speed += gas * (gas*speed < 0 ? 22 : 10*(1 - slip*0.35)) * dt;
-    speed *= Math.exp(-(gas ? 0.07 : 1.2)*dt);
+    if (gas) speed *= Math.exp(-0.07*dt); else speed = coast(speed, dt);
+    if (riding && held.hand) speed = Math.sign(speed)*Math.max(0, Math.abs(speed) - 9*dt); // el freni
   }
   speed = clamp(speed, -4, window.topSpeed || 52);
 
   steerAngle = damp(steerAngle, -turn * 0.55/(1 + Math.abs(speed)*0.06), 8, dt);
-  bike.rotation.y += speed * Math.tan(steerAngle) / 1.4 * dt * (1 - wheelie*0.6);
+  // Hız arttıkça direksiyon ağırlaşır, motor savrulmaz
+  const maxYaw = Math.min(1.7, 16/Math.max(Math.abs(speed), 1));
+  const yawRate = clamp(speed * Math.tan(steerAngle) / 1.4, -maxYaw, maxYaw) * (1 - wheelie*0.6);
+  bike.rotation.y += yawRate*dt;
   if (slip > 0.05 && (stand || speed > 0.3)){
     // Arka taraf dışarı savrulur: ön teker etrafında döner
-    const h0 = bike.rotation.y, h1 = h0 + slip*(-turn*(stand ? 2.8 : 1.5) + Math.cos(performance.now()/110)*(stand ? 0.25 : 0.45))*dt;
+    const h0 = bike.rotation.y, h1 = h0 + slip*(-turn*(stand ? 2.8 : 0.7) + Math.cos(performance.now()/110)*(stand ? 0.15 : 0.1))*dt;
     const px = bike.position.x + (Math.sin(h0)-Math.sin(h1))*0.65, pz = bike.position.z + (Math.cos(h0)-Math.cos(h1))*0.65;
     if (!blocked(px,pz,0.7)){ bike.rotation.y = h1; bike.position.x = px; bike.position.z = pz; }
   }
   const h = bike.rotation.y;
   // Kayarken motor burnunun baktığı yöne biraz gecikmeli gider
   const diff = Math.atan2(Math.sin(h-moveH), Math.cos(h-moveH));
-  if (!riding || Math.abs(diff) > 1.2) moveH = h; else moveH += diff*(1 - Math.exp(-(16 - 13*slip)*dt));
+  if (!riding || Math.abs(diff) > 1.2) moveH = h; else moveH += diff*(1 - Math.exp(-(16 - 9*slip)*dt));
   const nx = bike.position.x + Math.sin(moveH)*speed*dt, nz = bike.position.z + Math.cos(moveH)*speed*dt;
   if (blocked(nx,nz,0.8) || (riding && window.hitVehicle?.(nx,nz))){
     if (riding && Math.abs(speed) > CRASH_SPEED) startCrash(); else speed *= -0.25;
@@ -996,7 +1002,7 @@ renderer.setAnimationLoop(() => {
   const ct = driving ? (held.goR ? 1 : 0) - (held.goL ? 1 : 0) : 0;
   cspeed += cg * (cg*cspeed < 0 ? 20 : 8) * dt;
   const drift = driving && held.hand;
-  cspeed = clamp(cspeed * Math.exp(-(drift ? 0.7 : cg ? 0.2 : 1)*dt), -6, 36);
+  cspeed = clamp(cg || drift ? cspeed * Math.exp(-(drift ? 0.7 : 0.2)*dt) : coast(cspeed, dt), -6, 36);
   csteer = damp(csteer, -ct*0.55/(1 + Math.abs(cspeed)*0.06), 6, dt);
   car.rotation.y += cspeed*Math.tan(csteer)/2.6*(drift ? 1.8 : 1)*dt;
   moveDir += Math.atan2(Math.sin(car.rotation.y-moveDir), Math.cos(car.rotation.y-moveDir)) * Math.min(1, (drift ? 1.2 : 9)*dt);
@@ -1006,7 +1012,7 @@ renderer.setAnimationLoop(() => {
   ride(bike, 0, 0.65, speed, dt); ride(car, 1, num('clen')*0.32, cspeed, dt);
   carWheels.forEach(o => { if (o.front || !drift) o.spin.rotation.x += cspeed/o.r*dt; if (o.front) o.turn.rotation.y = csteer; });
   if (swheel) swheel.quaternion.setFromAxisAngle(column, -csteer*4);
-  lean.rotation.z = damp(lean.rotation.z, bikeDown ? 1.35 : clamp(-steerAngle*speed*0.12, -0.6, 0.6), 6, dt);
+  lean.rotation.z = damp(lean.rotation.z, bikeDown ? 1.35 : clamp(-Math.atan(yawRate*speed/9.8), -0.6, 0.6), 6, dt);
   wheelieStep(dt);
   lift.rotation.x = -wheelie;
   const axle = wheels.length ? wheels[wheels.length-1].radius : 0.3; // arka teker merkezinden döner, yere gömülmez
@@ -1266,7 +1272,7 @@ for (let i=0;i<60;i++){ const s = new THREE.Sprite(new THREE.SpriteMaterial({map
 let prev = null, pi = 0, spin = 0;
 const rearPoint = () => V(bike.position.x + Math.sin(bike.rotation.y)*rearZ, 0.045, bike.position.z + Math.cos(bike.rotation.y)*rearZ);
 function burnout(dt){
-  if (riding && slip > 0.2){
+  if (riding && slip > 0.3){
     spin += 45*dt; wheels.forEach(w => { if (w.name === 'arka') w.rotation.x += spin; });
     const p = rearPoint();
     puffWait -= dt*slip;
@@ -1326,12 +1332,41 @@ function reachGrips(turnBone){
     aim(k.fo, k.ha, j.end.clone().sub(wp(k.fo)));
   });
 }
+const armGeo = new WeakMap();
+// Aynı karakterin yalnız ön kol + el üçgenleri
+function armsOnly(mesh){
+  if (armGeo.has(mesh)) return armGeo.get(mesh);
+  const full = mesh.geometry, si = full.attributes.skinIndex, sw = full.attributes.skinWeight;
+  const isArm = mesh.skeleton.bones.map(b => /forearm|hand|thumb|index|mid\d|middle|ring|pinky/i.test(b.name));
+  const vert = i => { let best = 0, w = -1; for (let k=0;k<4;k++) if (sw.getComponent(i,k) > w){ w = sw.getComponent(i,k); best = si.getComponent(i,k); } return isArm[best]; };
+  const n = full.index ? full.index.count : full.attributes.position.count, ids = [];
+  for (let t=0;t<n;t+=3){
+    const a = [0,1,2].map(k => full.index ? full.index.getX(t+k) : t+k);
+    if (a.filter(vert).length > 1) ids.push(...a);
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const [name,at] of Object.entries(full.attributes)) geo.setAttribute(name, at);
+  geo.morphAttributes = full.morphAttributes; geo.morphTargetsRelative = full.morphTargetsRelative;
+  geo.setIndex(ids); geo.boundingSphere = new THREE.Sphere(V(), Infinity);
+  const out = {full, arms:ids.length ? geo : null}; armGeo.set(mesh, out); return out;
+}
+let armView = false;
+function setArmView(on){
+  if (on === armView || !ch) return;
+  armView = on;
+  ch.traverse(m => {
+    if (!m.isMesh) return;
+    if (!m.isSkinnedMesh) return void (m.visible = !on);
+    const g = armsOnly(m); m.geometry = on && g.arms ? g.arms : g.full; m.visible = !on || !!g.arms;
+  });
+}
 function animate(){
   if (!ch) return;
+  setArmView(first && !driving);
   ch.visible = rider.visible;
   rider.traverse(o => { if (o.isMesh) o.visible = false; });
   rest.forEach(([b,q]) => b.quaternion.copy(q));
-  bones.head?.scale.setScalar(first ? 0.001 : 1);
+  
   scene.updateMatrixWorld();
   rider.getWorldQuaternion(ch.quaternion); ch.rotateY(flip);
   ch.scale.setScalar(ch.userData.s*rider.getWorldScale(V()).y);
@@ -1356,6 +1391,8 @@ function animate(){
   });
   if (trick === 2 && bones.neck) turnBone(bones.neck, -0.9);
   reachGrips(turnBone);
+  // Kollar oturduktan sonra baş kaldırılır: gözler yolda
+  if (trick !== 2 && bones.neck) turnBone(bones.neck, trick === 3 ? 0.1 : -0.4);
 }
 
 
@@ -1460,14 +1497,14 @@ const draw2 = renderer.render;
 renderer.render = (s,c) => {
   const t = performance.now(), l = L(), on = riding || driving;
   cabin.position.set(0, num('clen')*0.27, 0); cabin.visible = driving;
-  const n = first && !driving; bones.neck?.scale.setScalar(n ? 0.001 : 1);
+  const n = first && !driving;
   if (first && riding && ch && bones.head){
-    // Göz, karakterin kafasının hemen üstünde: mont görüşü kapatmaz
-    const eye = bones.head.getWorldPosition(V()), d = V(); camera.getWorldDirection(d); d.y -= 0.2;
-    const fw = trick === 3 ? 0.45 : -0.22; eye.x += Math.sin(bike.rotation.y)*fw; eye.z += Math.cos(bike.rotation.y)*fw; eye.y += 0.24;
+    // Göz, karakterin kafasının olduğu yerde (gövde çizilmez)
+    const eye = bones.head.getWorldPosition(V()), d = V(); camera.getWorldDirection(d); d.y -= 0.27;
+    const fw = trick === 3 ? 0.35 : -0.3; eye.x += Math.sin(bike.rotation.y)*fw; eye.z += Math.cos(bike.rotation.y)*fw; eye.y += 0.2;
     camera.position.copy(eye); camera.lookAt(eye.clone().add(d));
   }
-  if (camera.near !== (n ? 0.22 : 0.05)){ camera.near = n ? 0.22 : 0.05; camera.updateProjectionMatrix(); }
+  if (camera.near !== (n ? 0.1 : 0.05)){ camera.near = n ? 0.1 : 0.05; camera.updateProjectionMatrix(); }
   draw2(s,c);
   sound(on);
 };
@@ -1641,7 +1678,16 @@ renderer.render = (s,c) => {
 }
 
 // ---------- Ayarların en üstü ----------
-$('panel').insertAdjacentHTML('afterbegin', '<div id="brand"><b>By Coded Ruzgar</b><a href="https://www.instagram.com/ruzgarerbs77/" target="_blank" rel="noopener">📷 Instagram @ruzgarerbs77</a></div>');
+$('panel').insertAdjacentHTML('afterbegin', '<div id="brand"><b>By Coded Ruzgar</b><a href="https://www.instagram.com/ruzgarerbs77/" target="_blank" rel="noopener">📷 Instagram @ruzgarerbs77</a><br><button id="factory" style="margin-top:10px;background:#b91c1c">↺ Ayarları sıfırla</button></div>');
+$('factory').onclick = () => {
+  if (!confirm('Tüm ayarlar (motor, araba, buton yerleri) ilk haline dönsün mü?')) return;
+  try{
+    const keep = ['name','room'];
+    const mine = k => ['ui','spots2','car','basik','low','bikef','plY','plZ','gripX','pPlate','wx','hr','fov3','fix2',...BIKES].includes(k) || /^(yaw|eye|thumb3):/.test(k);
+    Object.keys(localStorage).filter(k => mine(k) && !keep.includes(k)).forEach(k => localStorage.removeItem(k));
+  }catch(e){}
+  location.reload();
+};
 }
 </script>
 </body>
