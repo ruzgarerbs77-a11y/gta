@@ -838,11 +838,12 @@ function scrapeSound(on){
   scrapeGain.gain.setTargetAtTime(on ? 0.2 + Math.random()*0.15 : 0, audio.currentTime, 0.03);
 }
 function wheelieStep(dt){
+  if (riding && window.handsFree) held.gas = false;
   const want = riding && held.wheelie && speed > 3;
   loadT = want ? loadT + dt : 0;
   const loading = want && loadT < 0.28 && wheelie < 0.2;
   if (want){
-    const max = num('basik');
+    const max = window.handsFree ? 0.3 : num('basik');
     const target = loading ? -0.075 : held.brake ? 0.55 : (held.gas ? max : max*0.85) + Math.sin(performance.now()/260)*0.035;
     wv += ((target - wheelie)*(loading ? 130 : 9) - wv*(loading ? 18 : 3.5))*dt;
   } else if (wheelie > 0.1){
@@ -1308,15 +1309,16 @@ function aim(bone, child, dir){
 }
 // Karakterin kolu kısa kalırsa gövde eğilir, sonra kol kemikleri gidona oturtulur
 function reachGrips(turnBone){
+  const on = [0,1].filter(i => !window.freeArm?.[i]); if (!on.length) return;
   const arm = i => { const [,,,up,fo,ha] = bones.sides[i]; const a = wp(up), b = wp(fo), c = wp(ha); return {up,fo,ha,a,l1:a.distanceTo(b), l2:b.distanceTo(c)}; };
-  const short = () => { ch.updateMatrixWorld(true); return Math.max(...[0,1].map(i => { const k = arm(i); return k.a.distanceTo(wp(limbs[i].hand)) - (k.l1+k.l2)*0.97; })); };
+  const short = () => { ch.updateMatrixWorld(true); return Math.max(...on.map(i => { const k = arm(i); return k.a.distanceTo(wp(limbs[i].hand)) - (k.l1+k.l2)*0.97; })); };
   let need = short(), dir = 1;
   for (let n=0; n<14 && need>0; n++){
     turnBone(bones.spine, 0.08*dir);
     const next = short();
     if (next >= need){ turnBone(bones.spine, -0.08*dir); if (dir < 0) break; dir = -1; } else need = next;
   }
-  [0,1].forEach(i => {
+  on.forEach(i => {
     ch.updateMatrixWorld(true);
     const k = arm(i), target = wp(limbs[i].hand), side = limbs[i].side;
     const pole = V(side*0.7, -0.6, -0.3).applyQuaternion(rider.getWorldQuaternion(new THREE.Quaternion()));
@@ -1352,7 +1354,8 @@ function animate(){
     const hand = side[5], fingers = []; hand.traverse(b => b !== hand && b.isBone && /(index|mid|ring|pinky)/i.test(b.name) && fingers.push(b));
     const mid = fingers.find(b => /mid/i.test(b.name));
     if (mid) aim(hand, mid, V(0,-0.3,1).applyQuaternion(rider.getWorldQuaternion(new THREE.Quaternion())));
-    fingers.forEach(b => turnBone(b, 0.75));
+    const g = side === bones.sides[1] ? window.openFingers : null;
+    fingers.forEach(b => { if (!(g && g.test(b.name))) turnBone(b, 0.75); });
   });
   if (trick === 2 && bones.neck) turnBone(bones.neck, -0.9);
   reachGrips(turnBone);
@@ -1464,7 +1467,7 @@ renderer.render = (s,c) => {
   if (first && riding && ch && bones.head){
     // Göz, karakterin kafasının hemen üstünde: mont görüşü kapatmaz
     const eye = bones.head.getWorldPosition(V()), d = V(); camera.getWorldDirection(d); d.y -= 0.2;
-    const fw = trick === 3 ? 0.45 : -0.22; eye.x += Math.sin(bike.rotation.y)*fw; eye.z += Math.cos(bike.rotation.y)*fw; eye.y += 0.24;
+    const fw = trick === 3 ? 0.45 : trick === 2 ? 0.3 : 0.03; eye.x += Math.sin(bike.rotation.y)*fw; eye.z += Math.cos(bike.rotation.y)*fw; eye.y += 0.3;
     camera.position.copy(eye); camera.lookAt(eye.clone().add(d));
   }
   if (camera.near !== (n ? 0.22 : 0.05)){ camera.near = n ? 0.22 : 0.05; camera.updateProjectionMatrix(); }
@@ -1543,7 +1546,7 @@ try{ if (!localStorage.getItem('fov3')){ localStorage.setItem('fov3',1); $('fov'
 horn.textContent = '📯'; horn.setAttribute('aria-label','Korna');
 horn.style.cssText = 'position:fixed;left:calc(50% + 62px);bottom:calc(10px + env(safe-area-inset-bottom));width:46px;height:46px;padding:0;border-radius:50%;background:#0003;font-size:20px';
 const sounds = {};
-const loadSound = name => sounds[name] ??= fetch(name).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b)).catch(() => { msg(name+' bulunamadı.'); return null; });
+const loadSound = name => sounds[name] ??= fetch(name).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b)).catch(() => { return null; });
 function play(b, v){ const src = audio.createBufferSource(), g = audio.createGain(); src.buffer = b; g.gain.value = v; src.connect(g).connect(audio.destination); src.start(); return {src,g}; }
 horn.onclick = async () => { if (!audio) return; const b = await loadSound('korna.mp3'); if (b) play(b,1); };
 let ezan = null, ezanBusy = false, ezanLast = -Infinity;
@@ -1637,6 +1640,121 @@ const drawG = renderer.render;
 renderer.render = (s,c) => {
   limiter(!!(riding && held.gas && slip < 0.3 && speed > (window.topSpeed || 52)-1));
   drawG(s,c);
+};
+
+// ===== PAKET 4: yeni trickler, el hareketleri, emote, sigara =====
+const P = (x,y,z) => V(x,y,z);
+const setArm = (i,h) => { const l = limbs[i], sh = l.shoulder.position, a = joint(sh, h, 0.31, 0.3, P(l.side*0.6,-0.5,-0.5)); stretch(l.upper,sh,a.mid); stretch(l.fore,a.mid,a.end); l.elbow.position.copy(a.mid); l.hand.position.copy(a.end); };
+const setLeg = (i,f) => { const l = limbs[i], h = hips.position.clone().add(P(l.side*0.11,0,0)), a = joint(h, f, 0.45, 0.45, P(l.side*0.25,0.2,1)); stretch(l.thigh,h,a.mid); stretch(l.shin,a.mid,a.end); l.knee.position.copy(a.mid); l.boot.position.copy(a.end).add(P(0,0,0.06)); };
+TR.push('Ayak havada','Ayak yana','Ayaklar gidonda','Amuda','Eller serbest','Selede ayakta');
+const FREE = [8,9];
+let gest = null, gestT = 0, emote = null, cig = 0, puff = 0, exhale = 0, emitT = 0;
+const emotePos = V();
+trickB.onclick = () => { trick = (trick+1)%TR.length; trickB.textContent = 'Trick: '+TR[trick]; window.handsFree = FREE.includes(trick); };
+const basePose = ridePose;
+ridePose = q => {
+  if (trick < 4) return basePose(q);
+  const t = trick; trick = 0; basePose(q); trick = t;
+  const l = L(), k = riderScale(), sy = num('seatH')*l/k, sz = num('seatZ')*l/k, gy = num('gripY')*l/k, gz = num('gripZ')*l/k, gx = num('gripX')*l/k;
+  const hands = [-1,1].map(s => P(s*gx,gy,gz-0.07/k)), feet = limbs.map(x => x.boot.position.clone().add(P(0,0,-0.06)));
+  if (t===4){ feet[1] = P(0.45, sy+0.15, sz-0.6); }
+  if (t===5){ feet[1] = P(0.8, sy-0.05, sz+0.15); }
+  if (t===6){ skeleton(P(0,sy+0.08,sz-0.05), -0.25, [-1,1].map(s => P(s*0.2,gy+0.12,gz+0.35)), hands); return; }
+  if (t===7){ skeleton(P(0,gy+0.55,gz-0.15), 3.0, [-1,1].map(s => P(s*0.14,gy+1.35,gz-0.15)), hands); return; }
+  if (t===8){ skeleton(P(0,sy+0.1,sz), 0.05, feet, [-1,1].map(s => P(s*0.82,sy+0.55,sz))); return; }
+  if (t===9){ skeleton(P(0,sy+0.9,sz), 0.08, [-1,1].map(s => P(s*0.13,sy+0.05,sz)), [-1,1].map(s => P(s*0.8,sy+1.3,sz))); return; }
+  skeleton(hips.position.clone(), 0.6+riderLean, feet, hands);
+};
+// Duman, halka, izmarit
+const tube = (r,len,color) => new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,8).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({color}));
+const stick = new THREE.Group(), tip = tube(0.0085,0.012,0x555555); tip.position.z = 0.046; stick.add(tube(0.008,0.08,0xf5f5f0), tip); stick.visible = false; scene.add(stick);
+const dc = document.createElement('canvas'); dc.width = dc.height = 64; const g2 = dc.getContext('2d'), gr = g2.createRadialGradient(32,32,2,32,32,31); gr.addColorStop(0,'#fff'); gr.addColorStop(1,'#fff0'); g2.fillStyle = gr; g2.fillRect(0,0,64,64);
+const dtex = new THREE.CanvasTexture(dc), mk = o => { o.visible = false; o.userData = {t:9, v:V()}; scene.add(o); return o; };
+const puffs = Array.from({length:70}, () => mk(new THREE.Sprite(new THREE.SpriteMaterial({map:dtex, transparent:true, depthWrite:false}))));
+const rings = Array.from({length:12}, () => mk(new THREE.Mesh(new THREE.TorusGeometry(1,0.2,8,28), new THREE.MeshBasicMaterial({color:0xe8e8e8, transparent:true, depthWrite:false}))));
+let pi = 0, ri = 0, drop = null;
+$('panel').insertAdjacentHTML('beforeend', '<hr><b>Sigara</b><label>Duman miktarı <input type="range" id="smoke" min="1" max="10" value="5"></label><label>Üfleme <select id="blow"><option>Normal</option><option>Halka</option><option>İkisi de</option></select></label>');
+const fwd = () => P(0,0,1).applyQuaternion(rider.getWorldQuaternion(new THREE.Quaternion()));
+const mouthW = () => (bones.head ? wp(bones.head) : wp(head)).addScaledVector(fwd(),0.13).add(P(0,0.05,0));
+const emit = (o,at,v) => { o.position.copy(at); o.userData.t = 0; o.userData.v.copy(v); o.visible = true; };
+// Menüler
+const menu = el('', panel); menu.hidden = true;
+const pull = document.createElement('button'); pull.textContent = 'Çek'; pull.hidden = true; pull.style.cssText = 'position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));width:70px'; document.body.append(pull);
+pull.onclick = () => { if (puff <= 0) puff = 2.2; };
+const open = items => { menu.replaceChildren(...items.map(([t,fn]) => tool(t, () => { menu.hidden = true; fn(); }))); menu.hidden = false; };
+const doGest = n => () => { if (!riding) return msg('Bu hareket motordayken yapılır.'); if (window.handsFree) return msg('Önce gidonu tutan bir trick seç.'); gest = n; gestT = 4; };
+const doEmote = n => () => { if (riding || driving) return msg('Önce araçtan in.'); emote = n; emotePos.copy(rider.position); };
+$('tools').append(
+  tool('Hareket', () => menu.hidden ? open([['El salla',doGest('wave')],['Orta parmak',doGest('mid')],['Zafer işareti',doGest('v')],['Yumruk havaya',doGest('fist')],['Kapat',()=>{}]]) : menu.hidden = true),
+  tool('Emote', () => menu.hidden ? open([['Keko dansı',doEmote('dance')],['Keko oturuşu',doEmote('squat')],['Sigara yak',() => { if (driving) return msg('Önce arabadan in.'); cig = 60; puff = 2.2; }],['Dur',() => { emote = null; }]]) : menu.hidden = true));
+const baseAnim = animate;
+animate = () => {
+  const now = performance.now()/1000;
+  window.freeArm = [false,false]; window.openFingers = null;
+  if (emote && (riding || driving || crash || rider.position.distanceTo(emotePos) > 0.05)) emote = null;
+  if (emote === 'squat') skeleton(P(0,0.4,-0.08), 0.5, [-1,1].map(s => P(s*0.27,0.07,0.08)), [-1,1].map(s => P(s*0.2,0.42,0.46)));
+  if (emote === 'dance'){ const w = now*7, b = Math.abs(Math.sin(w));
+    skeleton(P(Math.sin(w/2)*0.09, 0.84-b*0.09, 0), 0.1+b*0.08, [-1,1].map(s => P(s*0.24, 0.07+Math.max(0,s*Math.sin(w/2))*0.14, 0.05)), [-1,1].map(s => P(s*(0.62+0.08*Math.sin(w)), 1.38+s*Math.sin(w/2)*0.22, 0.2))); }
+  if (riding && window.handsFree) window.freeArm = [true,true];
+  if (riding && gest){
+    const s = limbs[1].shoulder.position;
+    setArm(1, gest === 'wave' ? s.clone().add(P(0.28+Math.sin(now*9)*0.16, 0.38, 0.1)) : gest === 'fist' ? s.clone().add(P(0.08, 0.55+Math.sin(now*8)*0.05, 0.1)) : s.clone().add(P(0.25, 0.22, 0.42)));
+    window.freeArm[1] = true;
+    window.openFingers = gest === 'wave' ? /./ : gest === 'mid' ? /mid/i : gest === 'v' ? /index|mid/i : null;
+  }
+  // Sigara içme: sağ serbest elle ağza götür
+  if (cig > 0 && puff > 0.8 && !driving && !crash && emote !== 'dance' && !(riding && trick === 7)){
+    rider.updateMatrixWorld(true);
+    setArm(1, rider.worldToLocal(mouthW()).add(P(0.05,-0.05,0.05))); window.freeArm[1] = true;
+  }
+  baseAnim();
+};
+let tPrev = performance.now();
+const draw5 = renderer.render;
+renderer.render = (s,c) => {
+  const now = performance.now(), dt = Math.min((now-tPrev)/1000, 0.05); tPrev = now;
+  // Eller bırakılmışken yüksek tekerde geri düş
+  if (riding && window.handsFree && wheelie > 0.6){ speed = -Math.max(Math.abs(speed), 6); startCrash(); msg('Elleri bıraktın, geri düştün!'); }
+  if (!riding){ trick = 0; gest = null; window.handsFree = false; trickB.textContent = 'Trick: Normal'; }
+  if ((gestT -= dt) <= 0) gest = null;
+  pull.hidden = !(cig > 0);
+  if (cig > 0){
+    cig -= dt;
+    if (puff > 0){ puff -= dt; if (puff <= 0) exhale = 1.6; }
+    else if (emote !== 'squat' && (cig % 9) < dt) puff = 2.2;
+    const atMouth = emote === 'dance' || (puff > 0.3 && puff < 1.6);
+    stick.visible = !driving && !!ch;
+    if (ch){
+      if (atMouth) stick.position.copy(mouthW()); else stick.position.copy(wp(bones.sides[1][5])).addScaledVector(fwd(),0.06);
+      stick.quaternion.copy(rider.getWorldQuaternion(new THREE.Quaternion()));
+    }
+    tip.material.color.set(puff > 0.3 && puff < 1.6 ? 0xff2a00 : 0xb43a14);
+    if (cig <= 0){ drop = {v: fwd().multiplyScalar(1.6).add(P(0,1.2,0)), t:6}; msg('İzmarit yere atıldı.'); }
+  }
+  if (drop){
+    drop.t -= dt; drop.v.y -= 9*dt; stick.position.addScaledVector(drop.v, dt);
+    if (stick.position.y < 0.02){ stick.position.y = 0.02; drop.v.set(0,0,0); } else stick.rotation.x += dt*9;
+    if (drop.t <= 0 || cig > 0){ drop = null; if (cig <= 0) stick.visible = false; }
+  }
+  const amount = +$('smoke').value, mode = $('blow').value;
+  emitT -= dt;
+  if (exhale > 0 && !driving){
+    exhale -= dt;
+    if (emitT <= 0){
+      const ring = mode === 'Halka' || (mode === 'İkisi de' && exhale < 0.8), d = fwd();
+      if (ring){ const o = rings[ri++ % rings.length]; emit(o, mouthW(), d.multiplyScalar(0.55)); o.quaternion.copy(rider.getWorldQuaternion(new THREE.Quaternion())); emitT = 0.5-amount*0.033; }
+      else { for (let n=0;n<Math.ceil(amount/3);n++) emit(puffs[pi++ % 70], mouthW(), d.clone().multiplyScalar(0.7).add(P((Math.random()-0.5)*0.25, Math.random()*0.2, (Math.random()-0.5)*0.25))); emitT = 0.07; }
+    }
+  } else if (cig > 0 && !driving && emitT <= 0){ emit(puffs[pi++ % 70], stick.position, P(0,0.3,0)); emitT = 0.35; }
+  for (const o of [...puffs, ...rings]){
+    if (!o.visible) continue;
+    const u = o.userData, t = u.t += dt, life = o.isSprite ? 2 : 3;
+    o.position.addScaledVector(u.v, dt); u.v.multiplyScalar(1-dt*0.8); u.v.y += dt*0.08;
+    o.scale.setScalar(o.isSprite ? 0.04+t*(0.08+amount*0.015) : 0.025+t*(0.05+amount*0.008));
+    o.material.opacity = Math.max(0, 1-t/life)*(o.isSprite ? 0.4 : 0.8);
+    if (t > life) o.visible = false;
+  }
+  draw5(s,c);
 };
 }
 
