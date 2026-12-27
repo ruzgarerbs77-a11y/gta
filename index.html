@@ -737,11 +737,11 @@ const DTYPE = ['Çarşı','Eski Mahalle','Plazalar','Bahçeli Evler','Sanayi','P
 const DNAMES = ['Balat','Moda','Kuzguncuk','Çengelköy','Levent','Kordon','Yeşilvadi','Hisarüstü','Çamlık','Bağlarbaşı','Güneşli','Ihlamur','Akasya','Zeytinlik','Fındıklı','Gülbahçe','Demirciler','Tersane','Sarmaşık','Papatya','Kestanelik','Aydınevler','Manolya','Çınaraltı','Yıldıztepe','Mercan','Turunç','Selvili','Lalezar','Köprübaşı','Erguvan','Pınarbaşı','Kayalar','Defne','Menekşe','Ortabahçe','Şirinyalı','Karanfil','Taşlık','Sedirli','Başakköy','Nilüfer'];
 const cellOf = (i,j) => [Math.floor((i+2)/3), Math.floor((j+1)/3)];
 function district(i,j){ const [a,b] = cellOf(i,j); return !a && !b ? 0 : [0,1,3,2,0,1,3,4,2,5][hash(a+11,b+7)%10]; }
-const districtName = (i,j) => { const [a,b] = cellOf(i,j); return DNAMES[((a+2)*7+(b+4)) % DNAMES.length]; };
+const districtName = (i,j) => { const [a,b] = cellOf(i,j); return DNAMES[((((a+2)*7+(b+4)) % DNAMES.length) + DNAMES.length) % DNAMES.length]; };
 function kindOf(i,j){
   if (i === -3) return 5; // sahil
   if (i < -3) return 7;   // deniz
-  if (i*60 >= XMAX || j*60 < ZMIN || j*60 >= ZMAX) return 8; // harita sonu: orman
+   // harita sonu: orman
   if (lotAt(i,j)) return 9;
   if (onHillChunk(i,j)) return 6;
   const a = Math.floor(i/5), b = Math.floor(j/5), x = i-a*5, z = j-b*5, h = hash(a,b);
@@ -1089,7 +1089,7 @@ function updateCity(p){
 }
 const circles = [{x:MEYDAN.x, z:MEYDAN.z, r:15}], lotSolids = [];
 function blocked(x,z,r){
-  if (x - r < EDGE || x + r > XMAX || z - r < ZMIN || z + r > ZMAX) return true; // deniz ve harita sonu
+  if (x - r < EDGE) return true; // deniz ve harita sonu
   if (Math.max(Math.abs(x-HILL.x), Math.abs(z-HILL.z)) < 5.6 + r) return true; // Galata Kulesi
   if (circles.some(c => Math.hypot(x-c.x, z-c.z) < c.r + r)) return true;
   const hit = b => x > b[0]-r && x < b[1]+r && z > b[2]-r && z < b[3]+r;
@@ -1183,7 +1183,7 @@ function sahil(B, rnd, j){
   for (let z=1;z<60;z+=2.5) add(BOX,iron,20.5,0.85,z,0.1,1,0.1);
   add(BOX,iron,20.5,1.3,30,0.12,0.1,60); add(BOX,iron,20.5,0.85,30,0.06,0.06,60);
   // Araba giremesin diye babalar (motor aradan geçer)
-  for (let z=1.3;z<60;z+=2.6){ add(CYL,stone,53.5,0.4,z,0.3,0.8,0.3); add(BALL,stone,53.5,0.82,z,0.34,0.3,0.34); solid(53.5,z,0.3,0.3); }
+  for (let z=1.3;z<60;z+=2.6){ add(CYL,stone,53.5,0.4,z,0.3,0.8,0.3); add(BALL,stone,53.5,0.82,z,0.34,0.3,0.34); }
   for (let z=8;z<60;z+=14){ B.benchAt(23,z,-Math.PI/2); B.lamp(22,z+7); }
   for (let z=6;z<60;z+=12) B.tree(49,z,1.1);
   if (rnd() < 0.5 && j !== 0){
@@ -2442,7 +2442,7 @@ function maiden(g){
   const t = g.scene, holder = new THREE.Group(); holder.add(t);
   holder.scale.setScalar(36/new THREE.Box3().setFromObject(t).getSize(V()).y);
   const b = new THREE.Box3().setFromObject(holder), c = b.getCenter(V());
-  holder.position.set(EDGE-58-c.x, -1.6-b.min.y, -40-c.z);
+  holder.position.set(EDGE-58-c.x, -0.2-b.min.y, -40-c.z);
   meshList(t).forEach(m => [m.material].flat().forEach(k => k.fog = false));
   scene.add(holder); window.maidenTower = holder;
 }
@@ -3066,26 +3066,6 @@ function tracks(){
   lastPos.copy(p);
 }
 
-// ---------- 1. şahıs: düzgün kollar ve eldivenler ----------
-setArmView = on => { if (!ch || on === armView) return; armView = on; ch.traverse(m => { if (m.isMesh) m.visible = !on && !m.userData.hide; }); };
-const sleeve = pbr({color:0xd9d9d6, roughness:0.95}), glove = pbr({color:0x151515, roughness:0.6}), arms = new THREE.Group();
-const parts = [0,1].map(() => ({up:new THREE.Mesh(new THREE.CylinderGeometry(0.8,1,1,12),sleeve), fo:new THREE.Mesh(new THREE.CylinderGeometry(0.62,0.85,1,12),sleeve), el:new THREE.Mesh(new THREE.SphereGeometry(1,12,8),sleeve), hand:new THREE.Mesh(new THREE.SphereGeometry(1,12,8),glove)}));
-parts.forEach(p => arms.add(p.up,p.fo,p.el,p.hand));
-function seg(m,a,b,r){ const v = b.clone().sub(a), l = v.length(); m.position.copy(a).addScaledVector(v,0.5); m.scale.set(r,l,r); m.quaternion.setFromUnitVectors(V(0,1,0), v.normalize()); }
-function drawArms(){
-  const on = first && riding && !driving && !!ch && !!body;
-  arms.visible = on; if (!on) return;
-  if (arms.parent !== body) body.add(arms);
-  body.updateWorldMatrix(true,false);
-  const k = riderScale(), hex = $('pJ').value; sleeve.color.set(hex === '#ffffff' ? '#d9d9d6' : hex);
-  parts.forEach((p,i) => {
-    const [, , , up, fo, ha] = bones.sides[i], at = b => body.worldToLocal(wp(b));
-    const s = at(up), e = at(fo), h = body.worldToLocal(wp(limbs[i].hand)), s2 = s.clone().add(V(0,-0.5,-0.2));
-    seg(p.up, s2, e, 0.042*k); seg(p.fo, e, h, 0.038*k); p.el.position.copy(e); p.el.scale.setScalar(0.035*k);
-    p.hand.position.copy(h); p.hand.scale.set(0.038*k, 0.032*k, 0.055*k);
-  });
-}
-
 // ---------- Elektrikli motor (Volta VSM görünümü, 40 km/sa) ----------
 function volta(){
   const mat = pbr({vertexColors:true, metalness:0.5, roughness:0.4});
@@ -3138,14 +3118,6 @@ setModel = async g => {
   }
 };
 if (get('bikef') === 'volta'){ window.bikeKey = 'volta'; setTimeout(() => bikeCache.volta.then(setModel), 4000); }
-const eb = document.createElement('button'); eb.textContent = 'Elektrikli'; $('tools').append(eb);
-eb.onclick = async () => {
-  if (riding || driving) return msg('Önce araçtan in.');
-  const a = rider.rotation.y, x = rider.position.x+Math.cos(a)*1.6, z = rider.position.z-Math.sin(a)*1.6;
-  if (blocked(x,z,0.8)) return msg('Açık yola çık.');
-  window.bikeKey = 'volta'; set('bikef','volta'); await setModel(await bikeCache.volta); bike.position.set(x,groundAt(x,z),z); bike.rotation.y = a; speed = 0; bikeDown = false; lean.rotation.z = 0; msg('Volta hazır. Bin!');
-};
-
 // Elektrik motoru sesi: hızla incelen vızıltı
 let ev = null;
 function evSound(){
@@ -3164,7 +3136,173 @@ const prev = renderer.render;
 renderer.render = (s,c) => {
   setSnow($('wx').value === 'Kar'); tracks(); evSound();
   $('speed').style.scale = first && riding ? '0.7' : ''; $('speed').style.transformOrigin = 'bottom';
-  drawArms();
+  prev(s,c);
+};
+}
+
+// ===== PAKET 6: konuşma, kavga, motor göstergesi =====
+{
+let voices = [];
+const loadVoices = () => voices = window.speechSynthesis?.getVoices().filter(v => v.lang.startsWith('tr')) || [];
+loadVoices(); window.speechSynthesis?.addEventListener('voiceschanged', loadVoices);
+addEventListener('pointerdown', () => window.speechSynthesis?.speak(new SpeechSynthesisUtterance('')), {once:true});
+let talkUntil = 0;
+function say(text, female){
+  msg((female ? 'Kadın: ' : 'Adam: ') + text); talkUntil = performance.now() + 900 + text.length*75;
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'tr-TR'; u.voice = voices[0] || null; u.pitch = female ? 1.35 : 0.55; u.rate = female ? 1.05 : 0.95; speechSynthesis.speak(u);
+}
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const CHAT = [
+  ['Akşam vapura binelim mi?','Olur, ama bu sefer çayları sen ısmarlıyorsun.','Geçen de ben ısmarladım ya!','Simidi ben aldım, sayılmaz mı?','Sayılmaz. Hadi yürü.','Tamam tamam, anlaştık.'],
+  ['Kanka o motoru gördün mü?','Hangisi, kırmızı olan mı?','Aynen, sesi efsaneydi.','Ehliyetin yok oğlum, hayal kurma.','Alacağım inşallah, sen gör.','Önce yazılıyı geç de.'],
+  ['Boğaz bugün ne güzel.','Evet ya, hava tam yürüyüşlük.','Kız Kulesi’ne gidelim mi?','Hafta sonu gidelim, bugün yoruldum.','Söz mü?','Söz, fotoğrafları da sen çek.']];
+const HIT = ['Hayırdır abi, ne vuruyorsun?','Sen kime vurduğunu biliyor musun?','Şimdi dövdüm seni!','Gel buraya, gel!','Ayıp ediyorsun birader!','Elin kolun rahat dursun!','Pişman olacaksın!','Bu muydu yani, bu kadar mı?','Bir daha vur da göreyim!'];
+const HELP = ['Arkadaşıma dokunma lan!','İki kişiyiz, iyi düşün!','Sen bittin şimdi!'];
+const KO = ['Tamam abi, tamam, bırak.','Of, başım dönüyor.'];
+const SCREAM = ['İmdat, kavga var!','Kaçalım, adam delirmiş!','Ay yardım edin!'];
+
+// 0-1 erkek/kadın, 2-3 erkek/erkek, 4-5 kadın/kadın, 6 erkek, 7 kadın
+const FEMALE = [0,1,0,0,1,1,0,1];
+let ready = false;
+function setup(){
+  ready = true;
+  const hair = new THREE.MeshStandardMaterial({color:0x3b2314, roughness:0.8}), skirts = [0xb03a5b,0x2e6f8e,0x6d4c9f,0x2f7d5a];
+  npcs.forEach((n,i) => {
+    Object.assign(n, {f:!!FEMALE[i], hp:100, st:'idle', cool:0, ko:0, pair:i < 6 ? npcs[i^1] : null});
+    if (n.pair){ n.role = 'dur'; n.x = -148 + Math.floor(i/2)*3; }
+    if (!n.f) return;
+    // Model yüzüne dokunulmaz: yalnız uzun saç ve etek eklenir
+    n.g.position.set(0,0,0); n.g.rotation.set(0,0,0); n.g.updateMatrixWorld(true);
+    const hp = n.B.head.getWorldPosition(V()), hips = n.B.hips.getWorldPosition(V());
+    const wear = (geo,mat,pos,bone) => { const m = new THREE.Mesh(geo,mat); m.position.copy(pos); n.g.add(m); n.g.updateMatrixWorld(true); bone.attach(m); m.castShadow = true; };
+    wear(new THREE.CapsuleGeometry(0.095,0.22,4,12).scale(1.1,1,0.6), hair, hp.clone().add(V(0,-0.03,-0.08)), n.B.head);
+    wear(new THREE.CylinderGeometry(0.15,0.27,0.45,16,1,true), new THREE.MeshStandardMaterial({color:skirts[i%4], side:THREE.DoubleSide, roughness:0.85}), hips.clone().add(V(0,-0.16,0)), n.B.hips);
+  });
+}
+function pose(n, heading, kind, t){
+  n.rq.forEach(([b,q]) => b.quaternion.copy(q));
+  n.g.rotation.set(0, heading, 0); n.g.position.set(n.x, 0.04, n.z); n.g.updateMatrixWorld(true);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0,heading,0)), D = (x,y,z) => V(x,y,z).applyQuaternion(q);
+  const run = kind === 'run' || kind === 'chase', fight = kind === 'guard' || kind === 'punch';
+  n.B.sides.forEach((s,k) => {
+    const [th,cf,ft,up,fo,ha] = s, side = k ? 1 : -1, w = t*(kind === 'run' ? 10 : 7) + k*Math.PI;
+    const a = run ? Math.sin(w)*0.7 : fight ? (k ? 0.3 : -0.25) : 0, bend = run ? Math.max(0, Math.cos(w))*1.1 : fight ? 0.25 : 0;
+    aim(th,cf,D(side*(fight ? 0.16 : 0.05), -Math.cos(a), Math.sin(a))); aim(cf,ft,D(0, -Math.cos(a-bend), Math.sin(a-bend)));
+    const arm = (u,f) => { aim(up,fo,D(...u)); aim(fo,ha,D(...f)); };
+    if (kind === 'punch' && k === n.hand) arm([side*0.1,-0.05,1], [0,0.05,1]);
+    else if (fight) arm([side*0.3,-0.8,0.35], [-side*0.35,0.75,0.55]);
+    else if (run) arm([side*0.2,-1,-Math.sin(a)*0.8], [0,-0.4,1-Math.sin(a)*0.5]);
+    else if (kind === 'watch') arm([side*0.2,-1,0.25], [-side,0.15,0.45]);
+    else if (kind === 'talk' && k === 0){ const g = Math.sin(t*4)*0.3; arm([side*0.25,-1,0.3], [side*(0.2+g),0.2+g,1]); }
+    else arm([side*0.17,-1,0], [side*0.08,-1,0.2]);
+  });
+  n.g.updateMatrixWorld(true);
+  n.g.position.y += 0.1 - Math.min(n.B.sides[0][2].getWorldPosition(V()).y, n.B.sides[1][2].getWorldPosition(V()).y);
+}
+let myHp = 100, lock = null, punchT = 0, myHand = 0, chatT = 0, chatI = 0, chatPair = null, clock_ = 0;
+const near = (n,p) => Math.hypot(n.x-p.x, n.z-p.z);
+function knock(n){ n.hp = 0; n.st = 'ko'; n.ko = 14; say(pick(KO), n.f); if (lock === n) lock = null; }
+function anger(n, p){
+  const mate = n.pair;
+  if (n.f){ n.st = 'flee'; n.cool = 8; if (mate?.f){ mate.st = 'flee'; mate.cool = 8; } say(pick(SCREAM), true); return false; }
+  n.st = 'fight';
+  if (mate && !mate.f && mate.st !== 'ko'){ mate.st = 'fight'; mate.cool = 1.5; setTimeout(() => say(pick(HELP), false), 1800); }
+  npcs.forEach(o => { if (o !== n && o.st === 'idle' && near(o,p) < 14){ o.st = 'watch'; o.cool = 10; } });
+  return true;
+}
+const hb = document.createElement('button'); hb.id = 'yumruk'; hb.textContent = 'Yumruk';
+hb.style.cssText = 'position:fixed;right:16px;bottom:calc(205px + env(safe-area-inset-bottom));width:74px;height:74px;border-radius:50%;background:#b91c1ccc;color:#fff;z-index:6';
+document.body.append(hb);
+MOVABLE.push('yumruk'); NAMES.yumruk = 'Yumruk'; baseCss.yumruk = hb.style.cssText; if (spots.yumruk) place('yumruk', ...spots.yumruk); sizes();
+hb.onclick = () => {
+  if (editing || riding || driving || !rider.visible || punchT > 0) return;
+  punchT = 0.35; myHand ^= 1;
+  const p = rider.position;
+  if (!lock || lock.st === 'ko' || near(lock,p) > 4) lock = npcs.filter(n => n.g.visible && n.st !== 'ko' && near(n,p) < 3).sort((a,b) => near(a,p)-near(b,p))[0] || null;
+  if (!lock) return;
+  camYaw = rider.rotation.y = Math.atan2(lock.x-p.x, lock.z-p.z);
+  if (near(lock,p) > 1.7) return msg('Biraz yaklaş.');
+  const first_ = lock.st !== 'fight';
+  if (first_ && !anger(lock,p)) return void (lock = null);
+  lock.hp -= 17;
+  if (lock.hp <= 0) return knock(lock);
+  if (first_ || Math.random() < 0.4) say(pick(HIT), false);
+};
+function fightStep(dt){
+  if (!ready){ if (!npcs.length) return; setup(); }
+  clock_ += dt; punchT -= dt;
+  const p = rider.position, foot = !riding && !driving && rider.visible;
+  npcs.forEach((n,i) => {
+    if (!n.st) return;
+    if (i < 6 && i%2 && n.st === 'idle' && n.pair.st === 'idle'){ n.z = n.pair.z + 1.2; n.x = n.pair.x; }
+    if (!n.g.visible) return;
+    const d = near(n,p), toMe = Math.atan2(p.x-n.x, p.z-n.z);
+    n.cool -= dt;
+    if (riding && Math.abs(speed) > 3 && n.st !== 'ko' && near(n,bike.position) < 1.3){ speed *= 0.55; knock(n); }
+    if (n.st === 'ko'){
+      n.ko -= dt; pose(n, n.g.rotation.y, 'stand', 0); n.g.rotation.x = -Math.PI/2; n.g.position.y = 0.2;
+      if (n.ko <= 0){ n.st = 'idle'; n.hp = 100; }
+    } else if (n.st === 'fight'){
+      if (d > 15 || !foot){ n.st = 'idle'; return; }
+      if (d > 1.15){ n.x += Math.sin(toMe)*2.3*dt; n.z += Math.cos(toMe)*2.3*dt; return pose(n, toMe, 'chase', clock_); }
+      if (n.cool <= 0){ n.cool = 1.5 + Math.random(); n.swing = 0.35; n.hand = (n.hand || 0)^1;
+        myHp -= 7; if (myHp <= 0){ myHp = 100; lock = null; npcs.forEach(o => o.st === 'fight' && (o.st = 'idle')); say('Bir daha bize bulaşma!', false); setTimeout(() => msg('Bayıldın! Biraz uzaklaş.'), 1500); }
+        else if (Math.random() < 0.35 && performance.now() > talkUntil) say(pick(HIT), false); else msg('Canın: ' + myHp); }
+      n.swing -= dt; pose(n, toMe, n.swing > 0 ? 'punch' : 'guard', clock_);
+    } else if (n.st === 'flee'){
+      n.x = clamp(n.x - Math.sin(toMe)*3.2*dt, -157, -134); n.z -= Math.cos(toMe)*3.2*dt; pose(n, toMe + Math.PI, 'run', clock_);
+      if (n.cool <= 0) n.st = 'idle';
+    } else if (n.st === 'watch'){ pose(n, toMe, 'watch', clock_); if (n.cool <= 0) n.st = 'idle'; }
+    else if (n.pair) pose(n, i%2 ? Math.PI : 0, chatPair === n && performance.now() < talkUntil ? 'talk' : 'stand', clock_ + i);
+  });
+  // Yanlarına gidince kendi aralarında sırayla konuşurlar
+  chatT -= dt;
+  const k = [0,2,4].find(k => npcs[k]?.g.visible && npcs[k].st === 'idle' && npcs[k+1].st === 'idle' && near(npcs[k],p) < 6);
+  if (foot && k !== undefined && chatT <= 0 && performance.now() > talkUntil){
+    const who = npcs[k + chatI%2]; chatPair = who; say(CHAT[k/2][chatI%6], who.f); chatI++; chatT = 2;
+  }
+  if (lock && (near(lock,p) > 6 || lock.st !== 'fight')) lock = null;
+}
+const oldStep = npcStep;
+npcStep = (dt,p) => { oldStep(dt,p); fightStep(dt); };
+
+// Oyuncunun yumruk ve gard duruşu: animasyondan sonra, çizimden hemen önce
+const before_ = scene.onBeforeRender;
+scene.onBeforeRender = (...a) => {
+  before_.apply(scene, a);
+  if (!ch || riding || driving || (punchT <= 0 && !lock)) return;
+  const q = rider.getWorldQuaternion(new THREE.Quaternion()), D = (x,y,z) => V(x,y,z).applyQuaternion(q);
+  bones.sides.forEach((s,k) => { const [,,,up,fo,ha] = s, side = k ? 1 : -1;
+    if (punchT > 0 && k === myHand){ aim(up,fo,D(side*0.1,-0.05,1)); aim(fo,ha,D(0,0.05,1)); }
+    else { aim(up,fo,D(side*0.3,-0.8,0.35)); aim(fo,ha,D(-side*0.35,0.75,0.55)); } });
+  ch.updateMatrixWorld(true);
+};
+
+// Motorun üstünde dijital hız göstergesi
+const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+const g2 = cv.getContext('2d'), dashT = new THREE.CanvasTexture(cv); dashT.colorSpace = THREE.SRGBColorSpace;
+const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.17,0.085), new THREE.MeshBasicMaterial({map:dashT, side:THREE.DoubleSide, toneMapped:false}));
+let dashKey = '', dashBody = null;
+function dashStep(){
+  if (body && body !== dashBody){ dashBody = body; const L = num('len');
+    dash.position.set(0, num('gripY')*L + 0.09, num('gripZ')*L + 0.04); dash.rotation.set(0.75, Math.PI, 0, 'YXZ'); dash.rotation.x = 0.75;
+    body.add(dash); body.updateWorldMatrix(true,true); steer?.attach(dash); }
+  const v = Math.round(Math.abs(speed)*3.6), el = window.bikeKey === 'volta', key = v+'|'+el;
+  if (key === dashKey) return; dashKey = key;
+  g2.fillStyle = '#06141c'; g2.fillRect(0,0,256,128); g2.textAlign = 'center';
+  g2.fillStyle = '#e8fbff'; g2.font = 'bold 70px system-ui'; g2.fillText(v, 128, 76);
+  g2.fillStyle = '#6ddc3c'; g2.font = 'bold 22px system-ui'; g2.fillText(el ? 'km/sa  ELEKTRİK' : 'km/sa', 128, 108);
+  g2.fillRect(14, 116, 228*Math.min(1, Math.abs(speed)/(window.topSpeed || 52)), 7); dashT.needsUpdate = true;
+}
+const prev = renderer.render;
+renderer.render = (s,c) => {
+  dashStep();
+  hb.hidden = riding || driving || !rider.visible;
+  if (window.bikeKey === 'volta' && riding) $('vites').textContent = 'Elektrik';
+  const nr = first ? 0.08 : 0.35; if (c === camera && camera.near !== nr){ camera.near = nr; camera.updateProjectionMatrix(); } // titreyen kaplamalar
+  if (c === camera) shore.position.z = camera.position.z; // karşı kıyı hiç bitmez
   prev(s,c);
 };
 }
