@@ -94,7 +94,6 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {Sky} from 'three/addons/objects/Sky.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1864,8 +1863,8 @@ function findPanes(){
 
 // Arabalar menüsü (car.glb, varsa car2.glb, car3.glb)
 const BIKES = ['ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024','modifiyeli_cg 2'];
-const CARS = ['toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb'];
-const NICE = {'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
+const CARS = ['toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','bmw.glb','dolmus.glb','doblo.glb'];
+const NICE = {'bmw':'BMW', 'dolmus':'Dolmuş', 'doblo':'Fiat Doblo', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
 const savedYaw = name => { const v = get('yaw:'+name); return v === null ? null : +v; };
 const models = [], COLORS = ['#b91c1c','#1d4ed8','#111827','#f8fafc','#15803d','#eab308'], parked = [];
 let cur = 0;
@@ -2448,70 +2447,6 @@ function maiden(g){
 }
 loader.load('maidens_tower_istanbul_night_lit.glb', maiden, undefined, () => loader.load('kizkulesi.glb', maiden, undefined, () => {}));
 
-// ---------- Sahilde yürüyen insanlar (npc.glb varsa o, yoksa character.glb). Dosya silinirse ses çıkarmaz ----------
-const npcs = [], TINTS = ['#c0392b','#1f5fbf','#1e8449','#f1c40f','#7d3c98','#111827','#e67e22','#f5f5f5','#d81b60','#00838f'];
-const rest0 = () => { const m = new Map(); rest.forEach(([b,q]) => m.set(b,q)); return m; };
-let npcTried = true, npcOwn = null;
-function makeNpcs(source, quats){
-  // NPC her zaman özgün renklerden türetilir
-  source.traverse(m => { if (orig.has(m)) m.material = orig.get(m); });
-  const roles = ['yuru','yuru','otur','selam','yuru','dur','yuru','otur'];
-  roles.forEach((role,n) => {
-    const model = cloneRig(source), g = new THREE.Group(); g.add(model);
-    const all = []; model.traverse(o => o.isBone && all.push(o));
-    if (quats) all.forEach((b,i) => quats[i] && b.quaternion.copy(quats[i]));
-    const clean = b => b.name.toLowerCase().replace(/cc_base_|mixamorig\d*|_\d+$/g,'').replace(/[^a-z]/g,'');
-    const find = (...k) => { for (const x of k){ const b = all.find(o => clean(o) === x); if (b) return b; } };
-    const B = {hips:find('hip','hips','pelvis'), head:find('head'), spine:find('waist','spine'),
-      sides:['right','left'].map(s => { const c = s[0]; return [find(c+'thigh',s+'upleg'), find(c+'calf',s+'leg'), find(c+'foot',s+'foot'), find(c+'upperarm',s+'arm'), find(c+'forearm',s+'forearm'), find(c+'hand',s+'hand')]; })};
-    if (!B.hips || B.sides.flat().some(b => !b)) return;
-    model.traverse(m => { if (!m.isMesh) return; m.frustumCulled = false; m.castShadow = true;
-      if (m.userData.hide){ m.visible = false; return; }
-      m.visible = true;
-      const nm = partName(m), k = CLOTH[0][1].test(nm) ? n : CLOTH[1][1].test(nm) ? n*3+5 : CLOTH[2][1].test(nm) ? n*7+2 : -1;
-      if (k >= 0 && m.material.color){ m.material = m.material.clone(); m.material.map = null; m.material.color.set(TINTS[k % TINTS.length]); }
-    });
-    scene.add(g); g.updateMatrixWorld(true);
-    const h = B.head.getWorldPosition(V()).y - B.sides[0][2].getWorldPosition(V()).y;
-    g.scale.setScalar(1.52/Math.max(h,0.001)*(0.94+(n%3)*0.05));
-    const rq = all.map(b => [b, b.quaternion.clone()]);
-    npcs.push({g, B, rq, role, t:n*1.7, x:role === 'otur' ? -156.9 : -146 + (n%5)*3, z:(n-3)*13, dir:n%2 ? 1 : -1});
-  });
-}
-const npcFail = () => {};
-function npcStep(){ return;
-  if (npcTried === 'yok' && ch){ npcTried = true; const map = rest0(), list = []; ch.traverse(o => o.isBone && list.push(map.get(o))); makeNpcs(ch.children[0], list); }
-  const near = p.x < -30;
-  npcs.forEach((n,i) => {
-    n.g.visible = near && Math.abs(n.z-p.z) < 75;
-    // Oyuncudan uzaklaşınca yeniden yakına alınır
-    if (Math.abs(n.z-p.z) > 80) n.z = p.z + Math.sign(p.z-n.z)*(45 + (i*9)%30);
-    if (n.role === 'otur') n.z = Math.round((n.z-8)/14)*14 + 8 + (i%2 ? 0.45 : -0.45);
-    if (!n.g.visible) return;
-    n.t += dt;
-    let heading = -Math.PI/2;
-    if (n.role === 'yuru'){ const close = Math.hypot(n.x-p.x, n.z-p.z) < 1.8; if (!close) n.z += n.dir*1.25*dt; heading = n.dir > 0 ? 0 : Math.PI; }
-    if (n.role === 'selam') heading = Math.atan2(p.x-n.x, p.z-n.z);
-    n.g.rotation.y = heading; n.g.position.set(n.x, 0.04, n.z);
-    if (n.mixer) return n.mixer.update(dt);
-    n.rq.forEach(([b,q]) => b.quaternion.copy(q));
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0,heading,0)), D = (x,y,z) => V(x,y,z).applyQuaternion(q);
-    const walk = n.role === 'yuru' ? 1 : 0, sit = n.role === 'otur', w = n.t*5.6;
-    n.g.updateMatrixWorld(true);
-    n.B.sides.forEach((s,k) => {
-      const [th,cf,ft,up,fo,ha] = s, side = k ? 1 : -1, a = walk*Math.sin(w + k*Math.PI)*0.48, bend = walk*Math.max(0, Math.cos(w + k*Math.PI))*0.8;
-      if (sit){ aim(th,cf,D(side*0.12,-0.08,1)); aim(cf,ft,D(0,-1,0.08)); aim(up,fo,D(side*0.16,-1,0.25)); aim(fo,ha,D(-side*0.1,-0.45,1)); return; }
-      aim(th,cf,D(side*0.05,-Math.cos(a),Math.sin(a))); aim(cf,ft,D(0,-Math.cos(a-bend),Math.sin(a-bend)));
-      if (n.role === 'selam' && !k){ aim(up,fo,D(-0.9,0.25,0.1)); aim(fo,ha,D(-0.15+Math.sin(n.t*7)*0.45,1,0.1)); return; }
-      aim(up,fo,D(side*0.17,-1,-Math.sin(a)*0.75)); aim(fo,ha,D(side*0.08,-1,-Math.sin(a)*0.6+0.22));
-    });
-    // Ayaklar yere (oturan için kalça bank hizasına)
-    n.g.updateMatrixWorld(true);
-    if (sit){ const hp = n.B.hips.getWorldPosition(V()); n.g.position.y += 0.58 - hp.y; }
-    else n.g.position.y += 0.1 - Math.min(n.B.sides[0][2].getWorldPosition(V()).y, n.B.sides[1][2].getWorldPosition(V()).y);
-  });
-}
-
 // ---------- Kuşlar ----------
 const birds = [], birdMat = [0xf5f5f5, 0x6b7280, 0x2b2f36].map(c => new THREE.MeshStandardMaterial({color:c, side:THREE.DoubleSide, roughness:0.8}));
 const wingGeo = s => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0,0,0.09, s*0.42,0,-0.03, 0,0,-0.08]),3)); g.computeVertexNormals(); return g; };
@@ -2779,8 +2714,8 @@ renderer.render = (s,c) => {
   const fov = num('fov') + (first && riding ? 10 : 0); if (camera.fov !== fov){ camera.fov = fov; camera.updateProjectionMatrix(); }
   if (!spots.speed){ const up = false, sp = $('speed').style; sp.top = up ? 'calc(78px + env(safe-area-inset-top))' : ''; sp.bottom = up ? 'auto' : ''; }
   if (editing) MOVABLE.forEach(id => $(id).hidden = false);
-  if (ch && !painted && (npcTried === true)){ painted = true; paintClothes(); }
-  npcStep(dt, p.position); birdStep(dt, p.position);
+  if (ch && !painted){ painted = true; paintClothes(); }
+  birdStep(dt, p.position);
   sun.position.copy(p.position).addScaledVector(SUNDIR, 70); sun.target.position.copy(p.position);
   sunSprite.position.copy(c.position).addScaledVector(SUNDIR, 700); sunSprite.visible = $('hr').value !== 'Gece' && $('wx').value === 'Açık';
   if (now - slow > 120){ slow = now; if (!mapOpen) drawMini(p); }
