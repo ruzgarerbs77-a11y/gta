@@ -96,6 +96,7 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {Sky} from 'three/addons/objects/Sky.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -114,6 +115,9 @@ function gearOf(v, top){
 const renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 document.body.prepend(renderer.domElement);
+const rawRender = renderer.render.bind(renderer);
+// iOS grafik belleğini geri alırsa sayfa bir kez düşük ayarla yeniden açılır
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); try{ if (Date.now() - +sessionStorage.getItem('lost') < 60000) return; sessionStorage.setItem('lost', Date.now()); const g = JSON.parse(localStorage.getItem('gfx') || '{}'); g.qual = '0'; g.shad = '0'; localStorage.setItem('gfx', JSON.stringify(g)); }catch(_){} location.reload(); });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b5e0);
 scene.fog = new THREE.Fog(0x87b5e0, 60, 250);
@@ -393,6 +397,25 @@ function autoPick(saved){
 const loader = new GLTFLoader()
   .setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'))
   .setMeshoptDecoder(MeshoptDecoder);
+
+// ---------- Bellek: kaplamalar tek tek açılır ve küçültülür (iPhone çökmesinin sebebi buydu) ----------
+const TEXMAX = 512;
+let imgLine = Promise.resolve();
+function shrink(t){
+  const im = t.image, k = im ? TEXMAX/Math.max(im.width, im.height) : 1;
+  if (k >= 1) return t;
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width*k)); c.height = Math.max(1, Math.round(im.height*k));
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); im.close?.(); t.image = c; t.needsUpdate = true; return t;
+}
+loader.register(parser => {
+  const orig = parser.loadImageSource.bind(parser);
+  parser.loadImageSource = (i, l) => { const job = imgLine.then(() => orig(i, l)).then(shrink); imgLine = job.catch(() => {}); return job; };
+  return {name:'small_textures'};
+});
+// Modeller ikişer ikişer iner: hepsi birden belleğe dolmaz
+{ const raw = loader.load.bind(loader), line = []; let busy = 0;
+  const next = () => { while (busy < 2 && line.length){ busy++; const [url, ok, prog, bad] = line.shift(); const end = f => x => { busy--; try{ f?.(x); } finally { next(); } }; raw(url, end(ok), prog, end(bad)); } };
+  loader.load = (...a) => { /^(mt25|character)\.glb$/.test(a[0]) ? line.unshift(a) : line.push(a); next(); }; }
 
 async function realColors(gltf){
   const p = gltf.parser, list = [];
@@ -2769,6 +2792,204 @@ renderer.render = (s,c) => {
   draw6(s,c);
 };
 applyGfx();
+
+// ===== BOĞAZ PAKETİ: Gerstner dalga, yansıma, atmosfer, yüzdürme, yat =====
+{
+// Dalgalar: [yön x, yön z, dalga boyu, diklik]. Gölgelendirici ve yüzdürme aynı listeyi kullanır
+const WAVES = [[1,0.3,31,0.11],[0.6,1,18,0.10],[-0.4,1,11,0.09],[1,-0.7,6.5,0.07]];
+const U = {uT:{value:0}, uC:{value:new THREE.Vector2()}, uAmp:{value:1}, tMir:{value:null}, uMirM:{value:new THREE.Matrix4()}, uMirOn:{value:0}};
+const damping = x => clamp((EDGE - x)/22, 0, 1);
+function waveH(x,z){ // Gerstner yatay da kaydırdığı için nokta geri aranır
+  let px = x, pz = z, h = 0;
+  for (let it=0;it<3;it++){
+    let ox = 0, oz = 0; h = 0;
+    for (const [dx,dz,L,st] of WAVES){
+      const l = Math.hypot(dx,dz), k = 2*Math.PI/L, a = st/k*U.uAmp.value*damping(px), f = k*((dx*px+dz*pz)/l - Math.sqrt(9.8/k)*U.uT.value);
+      ox += dx/l*a*Math.cos(f); oz += dz/l*a*Math.cos(f); h += a*Math.sin(f);
+    }
+    px = x - ox; pz = z - oz;
+  }
+  return h;
+}
+const glW = WAVES.map(([x,z,L,st]) => `wave(vec2(${(x/Math.hypot(x,z)).toFixed(5)},${(z/Math.hypot(x,z)).toFixed(5)}), ${L.toFixed(2)}, ${st.toFixed(3)}, p, d, tx, tz);`).join('\n');
+const mat = new THREE.MeshStandardMaterial({color:0x0c4a63, metalness:0.1, roughness:0.16, normalMap:waveT, normalScale:new THREE.Vector2(0.55,0.55)});
+waveT.repeat.set(1,1);
+mat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, U);
+  sh.vertexShader = `uniform float uT, uAmp; uniform vec2 uC; varying vec3 vW;
+void wave(vec2 dir, float L, float st, vec3 p, inout vec3 d, inout vec3 tx, inout vec3 tz){
+  float k = 6.28318/L, f = k*(dot(dir,p.xz) - sqrt(9.8/k)*uT), damp = clamp((${EDGE.toFixed(1)} - p.x)/22.0, 0.0, 1.0), s = st*uAmp*damp, a = s/k;
+  d += vec3(dir.x*a*cos(f), a*sin(f), dir.y*a*cos(f));
+  tx += vec3(-dir.x*dir.x*s*sin(f), dir.x*s*cos(f), -dir.x*dir.y*s*sin(f));
+  tz += vec3(-dir.x*dir.y*s*sin(f), dir.y*s*cos(f), -dir.y*dir.y*s*sin(f));
+}
+` + sh.vertexShader
+    .replace('#include <beginnormal_vertex>', `vec3 p = position + vec3(uC.x, 0.0, uC.y); p.x = min(p.x, ${EDGE.toFixed(1)});
+vec3 d = vec3(0.0), tx = vec3(1,0,0), tz = vec3(0,0,1);
+${glW}
+vec3 objectNormal = normalize(cross(tz,tx));`)
+    .replace('#include <begin_vertex>', `vec3 transformed = p + d; vW = transformed;`)
+    .replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef USE_NORMALMAP
+vNormalMapUv = p.xz/14.0 + vec2(uT*0.03, uT*0.045);
+#endif`);
+  sh.fragmentShader = 'uniform sampler2D tMir; uniform mat4 uMirM; uniform float uMirOn; varying vec3 vW;\n' + sh.fragmentShader
+    .replace('#include <opaque_fragment>', `if (uMirOn > 0.5){
+  vec4 q = uMirM*vec4(vW.x, 0.0, vW.z, 1.0);
+  vec3 wn = inverseTransformDirection(normal, viewMatrix);
+  vec2 uv = q.xy/q.w + wn.xz*0.05;
+  float fr = 0.06 + 0.94*pow(1.0 - clamp(dot(normalize(cameraPosition - vW), wn), 0.0, 1.0), 4.0);
+  outgoingLight = mix(outgoingLight, texture2D(tMir, clamp(uv, 0.001, 0.999)).rgb, clamp(fr, 0.0, 0.8));
+}
+#include <opaque_fragment>`);
+};
+// Yakında sık, uzakta seyrek ızgara: az köşe, ayrıntılı yakın dalga
+{ const g = new THREE.PlaneGeometry(2,2,170,170).rotateX(-Math.PI/2), a = g.attributes.position;
+  const warp = u => Math.sign(u)*(70*Math.abs(u) + 930*Math.pow(Math.abs(u),3));
+  for (let n=0;n<a.count;n++) a.setXYZ(n, warp(a.getX(n)), 0, warp(a.getZ(n)));
+  sea.geometry.dispose(); sea.geometry = g; sea.material = mat; sea.frustumCulled = false; }
+
+// Atmosfer saçılması (Rayleigh + Mie)
+const sky = new Sky(); sky.scale.setScalar(900); scene.add(sky);
+sky.material.fragmentShader = sky.material.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= 0.55;\n#include <tonemapping_fragment>');
+{ const u = sky.material.uniforms; u.turbidity.value = 3; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8; }
+
+// Karşı yakaya daha büyük camiler (minareli siluet) ve iki vapur daha
+for (const [z,k,n] of [[170,1.5,6],[-380,1.2,4]]){
+  const m = far(0x71889a), x = EDGE-490;
+  piece(shore,BOX,m,x,14+9*k,z,26*k,18*k,44*k); piece(shore,DOME,m,x,14+18*k,z,30*k,30*k,30*k);
+  for (const o of [-14,14]) piece(shore,DOME,m,x+8,14+15*k,z+o*k,15*k,15*k,15*k);
+  for (let j=0;j<n;j++){ const mz = z + (j%2 ? 1 : -1)*(20 + Math.floor(j/2)*9)*k, mx = x + 10 - Math.floor(j/2)*9;
+    piece(shore,CYL,m,mx,14+28*k,mz,2.2*k,56*k,2.2*k); piece(shore,CYL,m,mx,14+38*k,mz,3.6*k,1.6,3.6*k); piece(shore,CONE,m,mx,14+61*k,mz,2.8*k,11*k,2.8*k); }
+}
+ships.push({o:ship(false), x:EDGE-300, v:3, off:400}, {o:ship(false), x:EDGE-175, v:2.4, off:30});
+
+// Ahşap yat (PBR: güverte kabartması, vernikli gövde)
+const planks = canvasTex(256,256,g => { for (let i=0;i<10;i++){ g.fillStyle = ['#a8713f','#99632f','#b47c48','#8f5b2b'][(i*3)%4]; g.fillRect(i*25.6,0,25.6,256); g.fillStyle = '#4a2c14'; g.fillRect(i*25.6,0,2,256); g.fillRect(i*25.6,(i*97)%256,25.6,2); } });
+planks.wrapS = planks.wrapT = THREE.RepeatWrapping; planks.repeat.set(0.3,0.3);
+const P = (c,r=0.5,extra={}) => new THREE.MeshStandardMaterial({color:c, roughness:r, ...extra});
+const wood = P(0xffffff,0.45,{map:planks, bumpMap:planks, bumpScale:1.2}), dark = P(0x5a3418,0.3), white = P(0xf1ede2,0.35), red = P(0x8f1d14,0.35), brass = P(0xd4a94a,0.25,{metalness:0.9}), rope = P(0x2a221a,0.9);
+const yacht = new THREE.Group(); yacht.rotation.order = 'YXZ'; scene.add(yacht);
+const deckY = 1.15;
+const h1 = hull(13,4.2,0.55,red); h1.position.y = -0.35; yacht.add(h1);
+const h2 = hull(13.2,4.4,0.95,white); h2.position.y = 0.2; yacht.add(h2);
+const h3 = hull(13.35,4.5,0.12,dark); h3.position.y = 1; yacht.add(h3);
+const deck = hull(12.8,4.05,0.06,wood); deck.position.y = deckY-0.02; yacht.add(deck);
+for (const x of [-2.05,2.05]){ piece(yacht,BOX,dark,x,deckY+0.55,-1.2,0.09,0.09,9.6); for (let z=-5.8;z<=3.4;z+=1.15) piece(yacht,CYL,white,x,deckY+0.3,z,0.08,0.55,0.08); }
+piece(yacht,BOX,dark,0,deckY+0.55,-6,4.1,0.09,0.09);
+piece(yacht,BOX,wood,0,deckY+0.55,-3.4,2.4,1.1,2.2); piece(yacht,BOX,dark,0,deckY+1.15,-3.4,2.7,0.12,2.5);
+piece(yacht,CYL,dark,0,deckY+3.6,1,0.2,7.2,0.2); piece(yacht,CYL,dark,0,deckY+5.2,1,0.1,0.1,0.1); piece(yacht,BOX,dark,0,deckY+5.2,1,3.6,0.1,0.1);
+piece(yacht,CYL,dark,0,deckY+2.5,-2,0.1,2.6,0.1);
+const line = (a,b) => { const d = b.clone().sub(a), o = piece(yacht,CYL,rope,0,0,0,0.035,d.length(),0.035); o.position.copy(a).addScaledVector(d,0.5); o.quaternion.setFromUnitVectors(V(0,1,0), d.normalize()); };
+line(V(0,deckY+7.2,1), V(0,deckY+0.4,6.6)); line(V(0,deckY+7.2,1), V(0,deckY+0.6,-5.9)); for (const x of [-2,2]) line(V(0,deckY+6.4,1), V(x,deckY+0.6,0.2));
+piece(yacht,CYL,brass,0,deckY+0.75,-1.6,0.9,0.08,0.9).rotation.x = Math.PI/2;
+piece(yacht,BOX,P(0x2563a8,0.8),1.1,deckY+0.3,-5,0.9,0.55,0.9);
+for (let n=0;n<5;n++) piece(yacht,BALL,P(0xe98a1d,0.6),-1.4+n*0.3,deckY+0.2,-5+Math.sin(n)*0.15,0.3,0.3,0.3);
+const flag = piece(yacht,PLANE,flagMat,0,deckY+1.9,-7,1.9,1.25,1); flag.rotation.y = Math.PI/2; piece(yacht,CYL,brass,0,deckY+1.3,-6.1,0.07,2.6,0.07);
+const nameM = new THREE.MeshBasicMaterial({transparent:true, map:canvasTex(512,128,g => { g.fillStyle = '#1b2a4a'; g.textAlign = 'center'; g.font = 'bold 62px Georgia'; g.fillText('KIVILCIM',256,64); g.font = '36px Georgia'; g.fillText('İSTANBUL',256,112); })});
+piece(yacht,PLANE,nameM,0,0.65,-6.95,2.4,0.6,1).rotation.y = Math.PI;
+grid.visible = false; // dalga çukurlarında suyun içinden görünüyordu
+const wake = new THREE.Mesh(FLAT, new THREE.MeshBasicMaterial({map:foamT, transparent:true, depthWrite:false, opacity:0})); wake.frustumCulled = false; scene.add(wake);
+
+const DOCK = {x:EDGE-9, z:40};
+yacht.position.set(DOCK.x, 0, DOCK.z);
+piece(scene,BOX,dark,EDGE-2.5,0.45,DOCK.z,7,0.3,3);
+for (const x of [-5.5,-2.5,0.5]) for (const z of [-1.3,1.3]) piece(scene,CYL,dark,EDGE+x,0,DOCK.z+z,0.35,1.4,0.35);
+
+// Katman 1: suda yansıyanlar
+const mirrorable = o => o.traverse(c => c.layers.enable(1));
+[view, yacht, sky, sun, hemi, sunSprite].forEach(mirrorable);
+const rt = new THREE.WebGLRenderTarget(512, 384, {type:THREE.HalfFloatType});
+U.tMir.value = rt.texture;
+const mirCam = new THREE.PerspectiveCamera(); mirCam.layers.set(1);
+const fwd = V(), tgt = V(), up = V();
+function reflect(c){
+  c.updateMatrixWorld();
+  c.getWorldDirection(fwd); tgt.copy(c.position).add(fwd); tgt.y *= -1;
+  up.set(0,1,0).applyQuaternion(c.quaternion); up.y *= -1;
+  mirCam.position.copy(c.position); mirCam.position.y *= -1; mirCam.up.copy(up); mirCam.lookAt(tgt); mirCam.updateMatrixWorld();
+  mirCam.projectionMatrix.copy(c.projectionMatrix); mirCam.projectionMatrixInverse.copy(c.projectionMatrixInverse);
+  U.uMirM.value.set(0.5,0,0,0.5, 0,0.5,0,0.5, 0,0,0.5,0.5, 0,0,0,1).multiply(mirCam.projectionMatrix).multiply(mirCam.matrixWorldInverse);
+  const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  sea.visible = false; renderer.setRenderTarget(rt); rawRender(scene, mirCam); renderer.setRenderTarget(null); sea.visible = true;
+  renderer.shadowMap.autoUpdate = auto;
+}
+
+// Yata bin / in
+let boating = false, bv = 0, turnV = 0, back = null;
+const yb = document.createElement('button'); yb.id = 'yat'; yb.textContent = 'Yat'; $('tools').append(yb);
+function board(on){
+  if (on === boating) return;
+  if (on){
+    if (crash) return;
+    if (riding || driving){ if (Math.abs(riding ? speed : cspeed) > 1) return msg('Önce dur.'); $('mount').onclick(); if (riding || driving) return; }
+    back = {p:rider.position.clone(), r:rider.rotation.y};
+    boating = true; bv = turnV = 0; camYaw = yacht.rotation.y; setMode();
+    ['speed','left','pedals'].forEach(id => $(id).hidden = false); $('joy').hidden = true; $('mount').textContent = 'İn'; msg('Gaz: ileri · Fren: geri · Oklar: dümen');
+  } else {
+    boating = false; rider.position.copy(back.p); rider.rotation.y = back.r; camYaw = back.r; setMode(); msg('Hazır');
+  }
+  yb.textContent = boating ? 'Karaya' : 'Yat';
+}
+yb.onclick = () => board(!boating);
+const oldMount = $('mount').onclick;
+$('mount').onclick = () => {
+  if (boating) return board(false);
+  if (!riding && !driving && Math.hypot(rider.position.x-yacht.position.x, rider.position.z-yacht.position.z) < 14) return board(true);
+  oldMount();
+};
+const oldReset = $('reset').onclick;
+$('reset').onclick = e => { board(false); yacht.position.set(DOCK.x,0,DOCK.z); yacht.rotation.set(0,0,0); oldReset?.call($('reset'), e); };
+const free = (x,z) => x < EDGE-5 && x > EDGE-395 && z > ZMIN && z < ZMAX
+  && ![EDGE-70, EDGE-360].some(tx => [292,308].some(tz => Math.hypot(x-tx, z-tz) < 6))
+  && !ships.some(s => Math.abs(x-s.o.position.x) < 8 && Math.abs(z-s.o.position.z) < 24);
+
+function float(o, len, wide, dt, lift){
+  const h = o.rotation.y, fx = Math.sin(h), fz = Math.cos(h), {x,z} = o.position;
+  const f = waveH(x+fx*len, z+fz*len), b = waveH(x-fx*len, z-fz*len), l = waveH(x+fz*wide, z-fx*wide), r = waveH(x-fz*wide, z+fx*wide);
+  const k = 1 - Math.exp(-5*dt);
+  o.position.y += ((f+b+l+r)/4 + lift - o.position.y)*k;
+  o.rotation.x += (Math.atan((b-f)/(2*len)) - o.rotation.x)*k;
+  o.rotation.z += (Math.atan((l-r)/(2*wide)) - turnV*bv*0.012*(o === yacht) - o.rotation.z)*k;
+}
+
+const prev = renderer.render; let was = performance.now();
+renderer.render = (s,c) => {
+  const now = performance.now(), dt = Math.min((now-was)/1000, 0.05); was = now;
+  const wx = $('wx').value, hr = $('hr').value;
+  U.uT.value = now/1000; U.uAmp.value = wx === 'Fırtına' ? 2.2 : wx === 'Yağmur' ? 1.4 : 1;
+  const clear = wx === 'Açık' && hr !== 'Gece';
+  sky.visible = clear; sky.position.copy(c.position);
+  sky.material.uniforms.sunPosition.value.set(...(hr === 'Gün batımı' ? [-1,0.07,0.3] : hr === 'Sabah' ? [-0.6,0.2,0.6] : [0.45,0.72,0.35]));
+  if (boating){
+    const gas = (held.gas ? 1 : 0) - (held.brake ? 1 : 0), turn = (held.goR ? 1 : 0) - (held.goL ? 1 : 0);
+    bv += gas*4.5*dt; bv *= Math.exp(-(held.hand ? 1.6 : gas ? 0.12 : 0.35)*dt); bv = clamp(bv, -4, 16);
+    turnV = damp(turnV, -turn*0.65*clamp(Math.abs(bv)/5, 0.25, 1)*(bv < -0.3 ? -1 : 1), 2.5, dt);
+    yacht.rotation.y += turnV*dt;
+    const nx = yacht.position.x + Math.sin(yacht.rotation.y)*bv*dt, nz = yacht.position.z + Math.cos(yacht.rotation.y)*bv*dt;
+    const tip = (bv >= 0 ? 6 : -6), tx = nx + Math.sin(yacht.rotation.y)*tip, tz = nz + Math.cos(yacht.rotation.y)*tip;
+    if (free(tx,tz) && free(nx,nz)){ yacht.position.x = nx; yacht.position.z = nz; } else bv *= -0.3;
+    if (lookId === null) camYaw += Math.atan2(Math.sin(yacht.rotation.y-camYaw), Math.cos(yacht.rotation.y-camYaw))*Math.min(1, dt*2.5);
+    rider.position.set(yacht.position.x, 0, yacht.position.z); rider.visible = false; if (ch) ch.visible = false;
+    $('kmh').textContent = Math.round(Math.abs(bv)*3.6); $('vites').textContent = Math.round(Math.abs(bv)*1.94) + ' knot'; $('fill').style.width = Math.abs(bv)/16*100 + '%';
+  } else bv = turnV = 0;
+  float(yacht, 5, 1.8, dt, 0);
+  for (const q of ships) float(q.o, q.o.userData.len || 14, 4, dt, -0.2);
+  if (boating){
+    const p = yacht.position;
+    if (first){ c.position.set(p.x - Math.sin(yacht.rotation.y)*1.6, p.y + 3.1, p.z - Math.cos(yacht.rotation.y)*1.6); c.lookAt(c.position.x + Math.sin(camYaw)*10, c.position.y + Math.tan(pitch)*10 - 0.8, c.position.z + Math.cos(camYaw)*10); }
+    else { c.position.set(p.x - Math.sin(camYaw)*17, p.y + 7.5, p.z - Math.cos(camYaw)*17); c.lookAt(p.x, p.y + 2.5 + (pitch+0.14)*8, p.z); }
+    c.updateMatrixWorld();
+  }
+  wake.position.set(yacht.position.x - Math.sin(yacht.rotation.y)*14, waveH(yacht.position.x, yacht.position.z)*0.3 + 0.25, yacht.position.z - Math.cos(yacht.rotation.y)*14);
+  wake.rotation.y = yacht.rotation.y; wake.scale.set(7,1,18); wake.material.opacity = clamp(Math.abs(bv)/14, 0, 0.6);
+  sea.position.set(0, 0.02, 0); U.uC.value.set(Math.round(c.position.x/2)*2, Math.round(c.position.z/2)*2);
+  const near = c.position.x < EDGE+70 && !mapOpen && $('qual').value !== '0';
+  U.uMirOn.value = near ? 1 : 0;
+  if (near) reflect(c);
+  prev(s,c);
+};
+}
 }
 
 }
