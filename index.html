@@ -1744,11 +1744,12 @@ renderer.setAnimationLoop(() => {
   }
 
   const obj = driving ? car : riding ? bike : rider, dir = obj.rotation.y;
-  if (on && lookId === null) camYaw += Math.atan2(Math.sin(dir-camYaw), Math.cos(dir-camYaw)) * Math.min(1, dt*(first ? 7 : 4));
+  if (on && lookId === null && first && Math.abs(Math.atan2(Math.sin(dir-camYaw), Math.cos(dir-camYaw))) < 0.2) camYaw = dir; // 1. şahısta bakış araca kilitli: titremez
+  else if (on && lookId === null) camYaw += Math.atan2(Math.sin(dir-camYaw), Math.cos(dir-camYaw)) * Math.min(1, dt*(first ? 7 : 4));
   head.visible = chest.visible = !(first && !driving);
   if (first){
     let eye;
-    if (driving){ const L = num('clen'); eye = car.localToWorld(V(num('eyeX')*L, num('eyeY')*L - carDrop(), num('eyeZ')*L)); }
+    if (driving){ const L = num('clen'); car.updateWorldMatrix(true,false); eye = car.localToWorld(V(num('eyeX')*L, num('eyeY')*L - carDrop(), num('eyeZ')*L)); }
     else if (riding){
       // Göz motora sabitlenir: titremez, ayar çubukları çalışır
       const k = riderScale(), l = num('len'), tk = window.trick || 0;
@@ -3380,17 +3381,16 @@ new MutationObserver(() => $('info').textContent = $('trickB').textContent).obse
 // ---------- Kalite: düşükte sade ağaç; telefon yavaşsa kendiliğinden düşer ----------
 $('qual').addEventListener('input', () => refreshCity());
 // Akıcılık: telefon zorlanırsa kalite ayarları aynen kalır, yalnız çizim çözünürlüğü biraz iner
-let frames = 0, since = performance.now(), ratio = 0, frameN = 0;
+let frames = 0, since = performance.now(), ratio = 0;
 const prev = renderer.render;
 renderer.render = (s,c) => {
   if (c === camera){
     clearGlass(); brakeLamps();
-    renderer.shadowMap.autoUpdate = false; if (++frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
     frames++; const now = performance.now();
     if (now - since > 1500){
       const fps = frames*1000/(now - since); frames = 0; since = now;
       const cap = Math.min(devicePixelRatio, [1,1.5,2][+$('qual').value]);
-      const want = clamp((ratio || cap) + (fps < 42 ? -0.15 : fps > 56 ? 0.1 : 0), Math.min(0.85, cap), cap);
+      const want = clamp((ratio || cap) + (fps < 36 ? -0.15 : 0), Math.min(0.85, cap), cap);
       if (!document.hidden && Math.abs(want - renderer.getPixelRatio()) > 0.04){ ratio = want; renderer.setPixelRatio(want); resize(); }
     }
   }
