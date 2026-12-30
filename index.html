@@ -82,7 +82,7 @@ details input[type=range]{width:100%}details label{display:block}
   <hr><label>Model yüklenmediyse seç <input type="file" id="file" accept=".glb"></label>
 </div>
 <button id="hud">HUD</button>
-<div id="tools"><button id="view">1. şahıs</button><button id="lamp">Far</button><button id="night">Gece</button><button id="horn">Korna</button><button id="layout">Düzenle</button><button id="reset">Sıfırla</button></div>
+<div id="tools"><button id="view">1. şahıs</button><button id="lamp">Far</button><button id="unstick" title="Yola ışınla">🛟</button><button id="night">Gece</button><button id="horn">Korna</button><button id="layout">Düzenle</button><button id="reset">Sıfırla</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="speed" hidden><span id="kmh">0</span><small>km/sa</small><b id="vites">N</b><div id="bar2"><i id="fill"></i></div></div>
 <div id="left" hidden><button id="goL">◀</button><button id="goR">▶</button></div>
@@ -282,6 +282,12 @@ function mergeParts(parent){
   });
 }
 // Dört teker tek parça ise köşelere böler (yoksa teker tavana fırlıyor)
+function wheelParts(list){
+  const info = list.map(m => { const b = new THREE.Box3().setFromObject(m); return {m, s:b.getSize(V()), c:b.getCenter(V())}; });
+  const round = info.filter(i => Math.abs(i.s.y-i.s.z) < 0.15*Math.max(i.s.y,i.s.z));
+  const t = (round.length ? round : info).sort((a,b) => b.s.y-a.s.y)[0], r = t.s.y/2;
+  return {c:t.c, r:Math.max(r,0.1), list:info.filter(i => Math.hypot(i.c.y-t.c.y, i.c.z-t.c.z) < r*0.25 && Math.max(i.s.y,i.s.z) <= r*2.15).map(i => i.m)};
+}
 function splitWheel(mesh, root){
   root.updateMatrixWorld(true);
   const to = root.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
@@ -706,7 +712,13 @@ for (const id of ['wheelie','goL','goR','gas','brake','hand']){
   const b = $(id);
   b.onpointerdown = e => { b.setPointerCapture(e.pointerId); held[id] = true; };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held[id] = false;
+  if (id === 'wheelie'){ b.onpointerdown = () => held[id] = !held[id]; b.onpointerup = b.onpointercancel = b.onlostpointercapture = null; }
+  b.addEventListener('touchstart', e => e.preventDefault(), {passive:false});
+  b.addEventListener('contextmenu', e => e.preventDefault());
 }
+// takılı kalan tuşları bırak
+for (const ev of ['touchend','touchcancel']) addEventListener(ev, e => { const t = [...e.touches].map(x => x.target);
+  for (const id of ['goL','goR','gas','brake','hand']) if (!t.some(n => $(id).contains(n))) held[id] = false; });
 function setMode(){
   const on = riding || driving;
   ['speed','left','pedals'].forEach(id => $(id).hidden = !on);
@@ -971,8 +983,9 @@ function buildDistrict(B, rnd, type){
       const x = 12.6+k*6.96, w = 6.7, d = 9+Math.floor(rnd()*2), h = 6+Math.floor(rnd()*3)*1.8, mat = pick(rnd,F.eski), zz = z;
       B.add(wallBox(w,h,d),mat,x,h/2,zz); B.solid(x,zz,w,d);
       pitched(B,rnd,x,zz,w-0.6,d,h, rnd() < 0.5 ? GABLE : HIP);
-      if (rnd() < 0.5){ B.add(wallBox(3.6,2.6,0.9),mat,x,4.6,zz+face*(d/2+0.45)); B.add(BOX,roof2,x,6,zz+face*(d/2+0.5),3.9,0.2,1.2); }
-      if (rnd() < 0.3) shop(B,rnd,x,zz+face*d/2,face,w-0.5);
+      const dk = rnd() < 0.3;
+      if (!dk && rnd() < 0.5){ B.add(wallBox(3.6,2.6,0.9),mat,x,4.6,zz+face*(d/2+0.45)); B.add(BOX,roof2,x,6,zz+face*(d/2+0.5),3.9,0.2,1.2); }
+      if (dk) shop(B,rnd,x,zz+face*d/2,face,w-0.5);
       else { B.add(BOX,wood,x-1.4,1.15,zz+face*(d/2+0.04),1.2,2.3,0.08); B.add(BOX,curb,x-1.4,0.08,zz+face*(d/2+0.4),1.6,0.16,0.7); banner(B,rnd,x+1.3,2,zz+face*(d/2+0.08),face < 0 ? Math.PI : 0,2.4); }
     }
     for (let x=16;x<48;x+=14) B.lamp(x, z-face*7.5);
@@ -1127,10 +1140,10 @@ function apartman(B, rnd, x, z, ry, w){
   Y.add(BOX,M.cati,0,h+0.12,0,w+0.3,0.24,d+0.3); if (rnd() < 0.5) Y.add(HIP,M.kiremit,0,h+0.24,0,w+0.4,1.5,d+0.4);
   Y.add(BOX,M.kahve,-w/2+1.4,1.15,d/2+0.04,1.2,2.3,0.08); Y.add(BOX,M.demir,-w/2+1.4,0.1,d/2+0.35,1.6,0.2,0.6);
   if (rnd() < 0.45){ Y.add(BOX,M.cam,1.2,1.3,d/2+0.05,w-4,2,0.08); Y.add(BOX,M.kirmizi,1.2,2.55,d/2+0.5,w-3.6,0.1,1); Y.sign(DUKKAN[Math.floor(rnd()*DUKKAN.length)],'#1e3a8a',1.2,3,d/2+0.1,w-4,0.6); }
-  if (rnd() < 0.5){ const cw = 3.2, cx = w/2-2.2; Y.add(kutu(cw,h-3,1.1),mat,cx,(h-3)/2+3,d/2+0.55); Y.add(BOX,M.cati,cx,2.9,d/2+0.55,cw+0.2,0.2,1.3); }
-  else for (let k=1;k<kat;k++){ const cx = w/2-2.2, y = k*3+0.1; Y.add(BOX,M.beyaz,cx,y,d/2+0.55,3,0.14,1.1); Y.add(BOX,M.demir,cx,y+0.95,d/2+1.08,3,0.06,0.05);
+  if (rnd() < 0.5){ const cw = 3.2, cx = w/2-2.2; Y.add(kutu(cw,h-4.2,1.1),mat,cx,(h-4.2)/2+4.2,d/2+0.55); Y.add(BOX,M.cati,cx,4.15,d/2+0.55,cw+0.2,0.2,1.3); }
+  else for (let k=2;k<kat;k++){ const cx = w/2-2.2, y = k*3+0.1; Y.add(BOX,M.beyaz,cx,y,d/2+0.55,3,0.14,1.1); Y.add(BOX,M.demir,cx,y+0.95,d/2+1.08,3,0.06,0.05);
     for (let t=-1.45;t<=1.45;t+=0.4) Y.add(BOX,M.demir,cx+t,y+0.5,d/2+1.08,0.035,0.9,0.035); if (rnd() < 0.4) Y.add(BOX,[M.kirmizi,M.beyaz,M.yesil][k%3],cx-0.5,y+0.75,d/2+1.12,1,0.6,0.04); }
-  for (let k=1;k<kat;k++) if (rnd() < 0.35){ Y.add(BOX,M.beyaz,-w/2+0.9,k*3+0.7,d/2+0.2,0.8,0.55,0.36); Y.add(BOX,M.koyu,-w/2+0.9,k*3+0.7,d/2+0.39,0.4,0.4,0.02); }
+  for (let k=2;k<kat;k++) if (rnd() < 0.35){ Y.add(BOX,M.beyaz,-w/2+0.9,k*3+0.7,d/2+0.2,0.8,0.55,0.36); Y.add(BOX,M.koyu,-w/2+0.9,k*3+0.7,d/2+0.39,0.4,0.4,0.02); }
   if (rnd() < 0.4){ Y.add(BALL,M.beyaz,-w/4,h-0.8,d/2+0.2,0.9,0.9,0.18); }
   Y.add(BOX,M.demir,w/2-0.12,h/2,d/2+0.08,0.12,h,0.12);
 }
@@ -1661,11 +1674,11 @@ function buildCar(){
     (corners[(q.x>0)+'_'+(q.z>0)] ??= []).push(m);
   });
   carWheels = Object.values(corners).map(list => {
-    const b = new THREE.Box3(); list.forEach(m => b.expandByObject(m));
+    const wp_ = wheelParts(list); list = wp_.list;
     const turn = new THREE.Group(), spin = new THREE.Group();
-    b.getCenter(turn.position); turn.add(spin); carBody.add(turn); turn.updateMatrixWorld(true);
+    turn.position.copy(wp_.c); turn.add(spin); carBody.add(turn); turn.updateMatrixWorld(true);
     list.forEach(m => spin.attach(m));
-    return {turn, spin, front:turn.position.z > 0, r:Math.max((b.max.y-b.min.y)/2, 0.1)};
+    return {turn, spin, front:turn.position.z > 0, r:wp_.r};
   });
   const rim = chosen('wheel').map(i => meshes[i]);
   swheel = null;
@@ -1725,7 +1738,7 @@ $('night').onclick = () => {
 $('view').onclick = () => { first = !first; $('view').textContent = first ? '3. şahıs' : '1. şahıs'; };
 let audio = null, engine = null, vol = null;
 function tone(type, f, v){ const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v; o.connect(g).connect(audio.destination); o.start(); return [o,g]; }
-for (const e of ['touchend','touchcancel']) addEventListener(e, ev => { if (!ev.touches.length) Object.keys(held).forEach(k => held[k] = false); });
+for (const e of ['touchend','touchcancel']) addEventListener(e, ev => { if (!ev.touches.length) Object.keys(held).forEach(k => k !== 'wheelie' && (held[k] = false)); });
 addEventListener('blur', () => Object.keys(held).forEach(k => held[k] = false));
 addEventListener('pointerup', () => { if (!audio){ audio = new AudioContext(); [engine,vol] = tone('sawtooth',40,0); } audio.resume(); });
 $('horn').onclick = () => { if (audio) tone('square',420,0.08)[0].stop(audio.currentTime+0.35); };
@@ -1894,7 +1907,7 @@ const ramp = (v,t,dt) => { const k = (t && t*v >= 0 ? 1.9 : 16*Math.max(1, 1/num
 const coast = (v,dt) => Math.sign(v)*Math.max(0, Math.abs(v) - (0.7 + 0.0008*v*v)*dt);
 
 // ---------- Kaza ----------
-const CRASH_SPEED = 20/3.6;
+const CRASH_SPEED = 60/3.6;
 let GRIP = 1;
 let crash = null, bikeDown = false, slip = 0, moveH = 0;
 try{ $('low').value = localStorage.getItem('low') ?? 0; }catch(e){}
@@ -1970,7 +1983,9 @@ renderer.setAnimationLoop(() => {
   if (!riding || Math.abs(diff) > 1.2) moveH = h; else moveH += diff*(1 - Math.exp(-(16 - 9*slip)*GRIP**2.4*dt));
   const nx = bike.position.x + Math.sin(moveH)*speed*dt, nz = bike.position.z + Math.cos(moveH)*speed*dt;
   if (blocked(nx,nz,0.8) || (riding && window.hitVehicle?.(nx,nz))){
-    if (riding && Math.abs(speed) > CRASH_SPEED) startCrash(); else speed *= -0.25;
+    if (riding && Math.abs(speed) > CRASH_SPEED) startCrash(); else if (riding && !blocked(bike.position.x,nz,0.8)){ bike.position.z = nz; speed *= 0.97; }
+    else if (riding && !blocked(nx,bike.position.z,0.8)){ bike.position.x = nx; speed *= 0.97; }
+    else speed *= -0.25;
   } else bike.position.set(nx,0,nz);
 
   const cg = driving ? (held.gas ? 1 : 0) - (held.brake ? 1 : 0) : 0;
@@ -2708,10 +2723,10 @@ buildCar = () => {
   const corners = {};
   roundParts(carBody).forEach(p => (corners[(p.c.x>0)+'_'+(p.c.z>0)] ??= []).push(p.m));
   carWheels = Object.values(corners).map(list => {
-    const b = new THREE.Box3(); list.forEach(m => b.expandByObject(m));
-    const turn = new THREE.Group(), spin = new THREE.Group(); b.getCenter(turn.position); turn.add(spin); carBody.add(turn); turn.updateMatrixWorld(true);
+    const wp_ = wheelParts(list); list = wp_.list;
+    const turn = new THREE.Group(), spin = new THREE.Group(); turn.position.copy(wp_.c); turn.add(spin); carBody.add(turn); turn.updateMatrixWorld(true);
     list.forEach(m => spin.attach(m));
-    return {turn, spin, front:turn.position.z > 0, r:Math.max((b.max.y-b.min.y)/2, 0.1)};
+    return {turn, spin, front:turn.position.z > 0, r:wp_.r};
   });
   car.add(carBody);
 };
@@ -4049,7 +4064,7 @@ if (wantLite()) setTimeout(window.liteApply, 1500);
 const rnd10 = (() => { let s = 7; return () => (s = (s*9301 + 49297) % 233280)/233280; })();
 const lam = (c, o) => new THREE.MeshLambertMaterial({color:c, ...o});
 // ---------- Kıyı parçaları (sade ve hafif: tepeler + evler + serviler) ----------
-const landM = lam(0x8a9a68, {fog:false, vertexColors:true}), rihtim = lam(0xb7ab93, {fog:false}), kum = lam(0xd8c394, {fog:false});
+const landM = lam(0x7f8f58, {fog:false, emissive:0x1c2214}), rihtim = lam(0xb7ab93, {fog:false}), kum = lam(0xd8c394, {fog:false});
 const evM = lam(0xffffff, {fog:false}), damM = lam(0xa4503a, {fog:false}), agacM = lam(0x3f5a34, {fog:false});
 const inst = (geo, mat, list, parent) => {
   const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D();
@@ -4708,6 +4723,12 @@ renderer.render = (s,c) => {
 window.NPC = {npcler, yap, kavgaBasla, vurus, kodKullan, get dovus(){ return dovus; }, get camur(){ return camur; }, set camur(v){ camur = v; }, ben};
 }
 }
+
+$('unstick').onclick = () => {
+  const o = driving ? car : bike, p = o.position, x = Math.round(p.x/60)*60, z = Math.round(p.z/60)*60;
+  if (Math.abs(x-p.x) < Math.abs(z-p.z)) p.x = x; else p.z = z;
+  speed = 0; cspeed = 0; $('info').textContent = 'Yola ışınlandın.';
+};
 </script>
 </body>
 </html>
