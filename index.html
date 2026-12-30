@@ -107,7 +107,7 @@ const G = Object.assign({para:750, gun:1, dk:600, acik:['modifiyeli_cg 2'], borc
 let saveAktif = true;
 const saveG = () => { try{ if (saveAktif) localStorage.setItem(SKEY, JSON.stringify(G)); }catch(e){} };
 if (G.kurucu){ G.borc = 0; if (G.para < 1e9) G.para = 1e9; }
-const CARSPEC = {'2011_volkswagen_polo_gti':{top:220, acc:12.5, ses:'polo'}, 'tofas_dogan_slx_beyaz':{top:165, acc:7, ses:'dogan'}, '2025_ford_transit_courier_trend_1.5':{top:150, acc:7, ses:'dizel'}, 'toyota_corola':{top:180, acc:8, ses:'i4'}, 'car':{top:170, acc:8, ses:'i4'}};
+const CARSPEC = {'2013_bmw_m5_f10':{top:250, acc:13, ses:'i4', direk:1}, '2011_volkswagen_polo_gti':{top:220, acc:12.5, ses:'polo', direk:1}, 'tofas_dogan_slx_beyaz':{top:165, acc:7, ses:'dogan'}, '2025_ford_transit_courier_trend_1.5':{top:150, acc:7, ses:'dizel'}, 'toyota_corola':{top:180, acc:8, ses:'i4'}, 'car':{top:170, acc:8, ses:'i4'}};
 const carSpec = () => CARSPEC[carSource?.userData.file] || CARSPEC.car;
 try{ const b = localStorage.getItem('bikef'); if (b && !G.acik.includes(b)) localStorage.setItem('bikef','modifiyeli_cg 2'); }catch(e){}
 
@@ -758,7 +758,7 @@ $('mount').onclick = () => {
 };
 
 // ---------- Harita: büyük ama sınırlı ----------
-const EDGE = -3*60+20, XMAX = 15*60, ZMIN = -10*60, ZMAX = 10*60;
+const EDGE = -3*60+20, XMAX = 25*60, ZMIN = -18*60, ZMAX = 18*60;
 const HILL = {x:210, z:30, top:72, out:112, h:9};
 if (MAPID !== 'istanbul') HILL.x = 1e5;
 const groundAt = (x,z) => HILL.h*clamp((HILL.out - Math.max(Math.abs(x-HILL.x), Math.abs(z-HILL.z)))/(HILL.out-HILL.top), 0, 1);
@@ -771,7 +771,7 @@ const lotAt = (i,j) => LOTS.find(l => i >= l.i && i < l.i+2 && j >= l.j && j < l
 const MEYDAN = {x:0, z:120};
 const DTYPE = ['Çarşı','Eski Mahalle','Plazalar','Bahçeli Evler','Sanayi','Park'];
 const DNAMES = ['Balat','Moda','Kuzguncuk','Çengelköy','Levent','Kordon','Yeşilvadi','Hisarüstü','Çamlık','Bağlarbaşı','Güneşli','Ihlamur','Akasya','Zeytinlik','Fındıklı','Gülbahçe','Demirciler','Tersane','Sarmaşık','Papatya','Kestanelik','Aydınevler','Manolya','Çınaraltı','Yıldıztepe','Mercan','Turunç','Selvili','Lalezar','Köprübaşı','Erguvan','Pınarbaşı','Kayalar','Defne','Menekşe','Ortabahçe','Şirinyalı','Karanfil','Taşlık','Sedirli','Başakköy','Nilüfer'];
-const cellOf = (i,j) => [Math.floor((i+2)/3), Math.floor((j+1)/3)];
+const cellOf = (i,j) => [Math.floor((i+2)/5), Math.floor((j+1)/5)];
 function district(i,j){ const [a,b] = cellOf(i,j); return !a && !b ? 0 : [0,1,3,2,0,1,3,4,2,5][hash(a+11,b+7)%10]; }
 const districtName = (i,j) => { const [a,b] = cellOf(i,j); return DNAMES[((((a+2)*7+(b+4)) % DNAMES.length) + DNAMES.length) % DNAMES.length]; };
 function kindOf(i,j){
@@ -1381,7 +1381,7 @@ function updateCity(p){
   for (const [i,j] of want){
     const k = i+','+j; keep.add(k);
     // Her karede en çok iki yeni parça: sürerken takılmaz
-    if (!chunks.has(k) && (made < 2 || Math.abs(i-ci)+Math.abs(j-cj) < 2)){ chunks.set(k, makeChunk(i,j)); made++; }
+    if (!chunks.has(k) && (made < 1 || Math.abs(i-ci)+Math.abs(j-cj) < 2)){ chunks.set(k, makeChunk(i,j)); made++; }
   }
   for (const [k,c] of chunks) if (!keep.has(k)) dropChunk(k,c);
 }
@@ -2178,8 +2178,8 @@ function findPanes(){
 
 // Arabalar menüsü (car.glb, varsa car2.glb, car3.glb)
 const BIKES = ['modifiyeli_cg 2','ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024'];
-const CARS = ['car.glb','toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','tofas_dogan_slx_beyaz.glb','2011_volkswagen_polo_gti.glb'];
-const NICE = {'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
+const CARS = ['car.glb','toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','tofas_dogan_slx_beyaz.glb','2011_volkswagen_polo_gti.glb','2013_bmw_m5_f10.glb'];
+const NICE = {'2013_bmw_m5_f10':'BMW M5 F10', 'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
 const savedYaw = name => { const v = get('yaw:'+name); return v === null ? null : +v; };
 const models = [], COLORS = ['#b91c1c','#1d4ed8','#111827','#f8fafc','#15803d','#eab308'], parked = [];
 let cur = 0;
@@ -2438,7 +2438,7 @@ renderer.render = (s,c) => {
   burnout(dt);
   carF.position.set(0,cl*0.11-carDrop(),cl*0.505); carR.position.set(0,cl*0.14-carDrop(),-cl*0.505);
   bikeP.position.set(0, num('plY')*l-bikeDrop(), num('plZ')*l-rearZ);
-  fakeWheel.visible = !!carBody && !swheel;
+  fakeWheel.visible = !!carBody && !swheel && !carSpec().direk;
   fakeWheel.position.set(num('eyeX')*cl, num('eyeY')*cl-0.35, num('eyeZ')*cl+0.55); ring.rotation.z = csteer*4;
   if (false){ if (fakeBar.parent !== steer) steer.add(fakeBar); fakeBar.scale.x = l*0.34; fakeBar.position.set(0,num('gripY')*l,num('gripZ')*l).sub(steer.position); } else fakeBar.removeFromParent();
   if (winOf !== carBody){ findPanes(); meshList(carBody||car).forEach(m => { const a = [m.material].flat(); if (a.some(k => /glass|window/i.test(m.name+k.name) && !/light|lamp/i.test(m.name+k.name))){ const c = a.map(k => { const n = k.clone(); n.transparent = true; n.opacity = 0.22; n.depthWrite = false; return n; }); m.material = c.length>1 ? c : c[0]; } }); }
@@ -2619,7 +2619,7 @@ carMenu = () => {
 // Hava
 const box = el(`<summary>Hava</summary><label>Hava <select id="wx"><option>Açık</option><option>Yağmur</option><option>Kar</option><option>Sis</option><option>Fırtına</option></select></label>
 <label>Saat <select id="hr"><option>Öğle</option><option>Sabah</option><option>Gün batımı</option><option>Gece</option></select></label>`, '', $('panel'));
-const N = 900, drops = new Float32Array(N*6), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(drops,3));
+const N = 300, drops = new Float32Array(N*6), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(drops,3));
 const rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({color:0xaac4e8, transparent:true, opacity:0.6}));
 const sg = new THREE.BufferGeometry(), flakes = new Float32Array(N*3); sg.setAttribute('position', new THREE.BufferAttribute(flakes,3));
 const snow = new THREE.Points(sg, new THREE.PointsMaterial({color:0xffffff, size:0.09}));
@@ -4225,7 +4225,7 @@ function isStep(dt){
 }
 
 // ---------- Kilitli araçlar ----------
-const FIYAT = {'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
+const FIYAT = {'2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
   tofas_dogan_slx_beyaz:12000, car:22000, toyota_corola:28000, '2025_ford_transit_courier_trend_1.5':32000, '2011_volkswagen_polo_gti':40000};
 window.owns = k => G.kurucu || !FIYAT[k] || G.acik.includes(k);
 function kilitle(){
@@ -4729,6 +4729,58 @@ $('unstick').onclick = () => {
   if (Math.abs(x-p.x) < Math.abs(z-p.z)) p.x = x; else p.z = z;
   speed = 0; cspeed = 0; $('info').textContent = 'Yola ışınlandın.';
 };
+
+// ---------- Performans (Kalite "yüksek" değilse) ----------
+const hizli = () => {
+  if ($('qual').value === '2') return;
+  window.RAD = 1; window.FOG = 160; scene.fog.far = Math.min(scene.fog.far, 160);
+  renderer.shadowMap.enabled = sun.castShadow = false;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); resize();
+  scene.traverse(o => o.material && [o.material].flat().forEach(m => m.needsUpdate = true));
+};
+hizli(); ['qual','shad'].forEach(id => $(id).addEventListener('change', () => setTimeout(hizli)));
+
+// ---------- Tamirci Rüzgar ----------
+G.mod ||= {};
+const TX = 0, TZ = 30;
+const URUN = [['patlat','Patlatan egzoz (ses aynı)',6000],['parlak','Egzoz parlatıcı',1500],['yazilim','Motor yazılımı (tüm arabalar)',15000]];
+const guclendir = () => Object.values(CARSPEC).forEach(c => { c.acc *= 1.25; c.top += 25; });
+if (G.mod.yazilim) guclendir();
+{
+  const t = new THREE.Group(); t.position.set(TX, groundAt(TX,TZ), TZ); scene.add(t);
+  const halka = new THREE.Mesh(new THREE.TorusGeometry(2.6,0.18,8,40).rotateX(Math.PI/2), new THREE.MeshBasicMaterial({color:0x22c55e})); halka.position.y = 0.15; t.add(halka);
+  for (const [ry,dz] of [[0,0.05],[Math.PI,-0.05]]){ const l = new THREE.Mesh(PLANE, signMat('TAMİRCİ RÜZGAR','#166534')); l.scale.set(8,1.5,1); l.position.set(0,5,dz); l.rotation.y = ry; t.add(l); }
+}
+const panel = document.createElement('div');
+panel.style.cssText = 'position:fixed;inset:12% 18%;z-index:50;background:#111c;color:#fff;border:2px solid #22c55e;border-radius:16px;padding:14px;overflow:auto;font:15px system-ui'; panel.hidden = true; document.body.append(panel);
+function ciz(){
+  panel.innerHTML = '<b>🔧 Tamirci Rüzgar</b>';
+  const ekle = (yazi, tik) => { const b = document.createElement('button'); b.textContent = yazi; b.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px'; b.onclick = tik; panel.append(b); };
+  for (const [k,ad,f] of URUN) ekle(ad + ' · ' + (G.mod[k] ? '✅ takılı' : tl(f)), () => {
+    if (G.mod[k]) return;
+    if (!G.kurucu && G.para < f) return msg('Paran yetmiyor.');
+    if (!G.kurucu) G.para -= f; G.mod[k] = true; if (k === 'yazilim') guclendir(); saveG(); ciz();
+  });
+  ekle('Araç seç', () => { panel.hidden = true; carMenu(); kilitle(); carBox.hidden = false; });
+  ekle('Kapat', () => panel.hidden = true);
+}
+const tb = document.createElement('button'); tb.id = 'tamirci'; tb.textContent = '🔧'; $('unstick').after(tb);
+tb.onclick = () => {
+  const o = driving ? car : riding ? bike : rider, d = Math.hypot(o.position.x-TX, o.position.z-TZ);
+  if (d < 12){ ciz(); panel.hidden = false; return; }
+  o.position.x = TX; o.position.z = TZ; speed = 0; cspeed = 0; msg('Tamirci Rüzgar\'a geldin. 🔧 tuşuna tekrar bas.');
+};
+// Krom egzoz uçları
+const krom = new THREE.Group(); car.add(krom);
+const kromM = new THREE.MeshStandardMaterial({color:0xffffff, metalness:1, roughness:0.08, emissive:0x333333});
+for (const x of [-0.5,0.5]){ const u = new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.075,0.22,16,1,true).rotateX(Math.PI/2), kromM); u.material.side = THREE.DoubleSide; u.position.x = x; krom.add(u); }
+let eskiGaz = false;
+setInterval(() => {
+  krom.visible = !!carBody && !!G.mod.parlak; krom.position.set(0, 0.36, -num('clen')/2);
+  const gaz = !!held.gas;
+  if (G.mod.patlat && driving && audio && gurultu && eskiGaz && !gaz && Math.abs(cspeed) > 6) for (let n=0, a=0.03; n<5; n++){ patla(0.35+Math.random()*0.3, a); a += 0.06+Math.random()*0.1; }
+  eskiGaz = gaz;
+}, 100);
 </script>
 </body>
 </html>
