@@ -82,7 +82,7 @@ details input[type=range]{width:100%}details label{display:block}
   <hr><label>Model yüklenmediyse seç <input type="file" id="file" accept=".glb"></label>
 </div>
 <button id="hud">HUD</button>
-<div id="tools"><button id="view">1. şahıs</button><button id="lamp">Far</button><button id="unstick" title="Yola ışınla">🛟</button><button id="night">Gece</button><button id="horn">Korna</button><button id="layout">Düzenle</button><button id="reset">Sıfırla</button></div>
+<div id="tools"><button id="view">1. şahıs</button><button id="lamp">Far</button><button id="unstick" title="Yola ışınla"></button><button id="night">Gece</button><button id="horn">Korna</button><button id="layout">Düzenle</button><button id="reset">Sıfırla</button></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="speed" hidden><span id="kmh">0</span><small>km/sa</small><b id="vites">N</b><div id="bar2"><i id="fill"></i></div></div>
 <div id="left" hidden><button id="goL">◀</button><button id="goR">▶</button></div>
@@ -1080,7 +1080,7 @@ function stadyum(B){
 
 // ===== MAHALLE ve KÖY haritaları (Büyük İstanbul dışında) =====
 const MAP = MAPID === 'istanbul' ? null : (() => {
-const koy = MAPID === 'koy', X0 = -120, X1 = 300, ZS = 180;
+const koy = MAPID === 'koy', X0 = -360, X1 = 540, ZS = 420;
 let s0 = 5; const R = () => (s0 = (s0*9301 + 49297) % 233280)/233280;
 const lam = (o) => new THREE.MeshLambertMaterial(o), duz = c => lam({color:c});
 const doku = (boy, ciz) => { const t = canvasTex(boy,boy,ciz); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return lam({map:t}); };
@@ -1258,7 +1258,8 @@ function chunk(i,j){
     if (road(i,j,'s')) for (const z of [-3.7,3.7]) B.add(BOX,M.kaya,30,0.07,z,52,0.12,0.22);
     B.add(CYL,M.demir,0.8,0.036,22+rnd()*20,1,0.01,1);
   } else for (let n=0;n<26;n++){ const t = rnd()*60, o = (rnd()-0.5)*6.6, k = 0.12+rnd()*0.22; if (n%2 ? road(i,j,'w') : road(i,j,'s')) B.add(TAS,M.kaya,n%2 ? o : t,0.03,n%2 ? t : o,k*1.4,k*0.7,k); }
-  if (icinde(i,j)) (koy ? koyBlok : mahalleBlok)(B, rnd, i, j);
+  if (i === 1 && j === 0) garaj(B);
+  else if (icinde(i,j)) (koy ? koyBlok : mahalleBlok)(B, rnd, i, j);
   else if (koy){ for (let n=0;n<14;n++){ const x = 8+rnd()*46, z = 8+rnd()*46; if (n%3) kavak(B,x,z,0.9+rnd()*0.6); else B.tree(x,z,1.2+rnd()); } }
   else for (let n=0;n<4;n++) apartman(B, rnd, 15+(n%2)*30, 15+Math.floor(n/2)*30, rnd() < 0.5 ? 0 : Math.PI, 14);
   B.finish();
@@ -1270,12 +1271,12 @@ function chunk(i,j){
 // ----- Uzak manzara ve zemin -----
 function manzara(){
   const g = new THREE.Group(); scene.add(g);
-  const zemin = new THREE.Mesh(new THREE.PlaneGeometry(1600,1600).rotateX(-Math.PI/2), duz(koy ? 0x66823a : 0x77726a)); zemin.position.set(90,-0.08,0); g.add(zemin);
+  const zemin = new THREE.Mesh(new THREE.PlaneGeometry(2400,2400).rotateX(-Math.PI/2), duz(koy ? 0x66823a : 0x77726a)); zemin.position.set(90,-0.08,0); g.add(zemin);
   const halka = new THREE.CylinderGeometry(520, 400, 1, 72, 3, true), p = halka.attributes.position, renk = [];
   for (let n=0;n<p.count;n++){ const a = Math.atan2(p.getZ(n), p.getX(n)), u = p.getY(n)+0.5, h = (koy ? 70 : 26)*(0.75+0.25*Math.sin(a*7)+0.2*Math.sin(a*17));
     p.setY(n, u*h - 2); const c = new THREE.Color(koy ? (u > 0.6 ? 0x8b8f7a : u > 0.2 ? 0x6b7d55 : 0x5d7640) : 0x9aa0a8); renk.push(c.r,c.g,c.b); }
   halka.setAttribute('color', new THREE.Float32BufferAttribute(renk,3)); halka.computeVertexNormals();
-  const d = new THREE.Mesh(halka, lam({vertexColors:true, side:THREE.DoubleSide, fog:false})); d.position.set(90,0,0); g.add(d);
+  const d = new THREE.Mesh(halka, lam({vertexColors:true, side:THREE.DoubleSide, fog:false})); d.position.set(90,0,0); d.scale.set(1.7,1,1.7); g.add(d);
 }
 const kahveler = Object.entries(koy ? KAHVE : {'0,-1':'ALİ OSMAN KAHVESİ', '1,1':'BIYIKLI MİTAT KAHVESİ', '-1,-2':'KAYRA KUZEY KAHVESİ'}).map(([k,ad]) => { const [i,j] = k.split(',').map(Number); return {ad, x:i*60+30, z:j*60+5, i, j}; });
 // Mahallede kahveler: güney sırasının ortasında tabela ve masalar
@@ -1309,7 +1310,8 @@ function makeChunk(i,j){
   const rail = (x,z,w,d) => { for (const y of [0.55,1.15]) add(BOX,iron,x,y,z,w,0.08,d); solid(x,z,w,d);
     const len = Math.max(w,d), n = Math.round(len/1.2);
     for (let k=0;k<=n;k++){ const t = -len/2 + len*k/n; add(BOX,iron, x+(w>d?t:0), 0.7, z+(w>d?0:t), 0.09,1.4,0.09); } };
-  if (kind === 5) sahil(B, rnd, j);
+  if (i === 1 && j === 0) garaj(B);
+  else if (kind === 5) sahil(B, rnd, j);
   else if (kind === 6) hillHouses(B, rnd, i, j);
   else if (kind === 8){ // harita sonu
     add(FLAT,grass,30,0.05,30,60,1,60);
@@ -1708,6 +1710,8 @@ function setCar(gltf){
     return new Option(m.name || 'parça '+i, i, false, d?.wheel ? d.wheel.includes(i) : hit);
   }));
   buildCar(); placeLamps();
+  if (src.userData.file === '2013_bmw_m5_f10' && !get('eye:'+src.userData.file)){
+    const h = new THREE.Box3().setFromObject(carBody).getSize(V()).y; $('eyeY').value = (h-0.3)/num('clen'); $('eyeZ').value = -0.02; $('eyeX').value = 0.08; }
 }
 const saveCar = () => { try{ localStorage.setItem('car', JSON.stringify({yaw:cyaw, v:CKEYS.map(k => $(k).value), paint:chosen('cpaint'), wheel:chosen('wheel')})); }catch(e){} };
 car.position.set(1e5,0,1e5); // araba menüden seçilene kadar haritada yok
@@ -1837,7 +1841,7 @@ function wheelieStep(dt){
   const pull = riding && (loading || shiftT < 0.3 || (held.gas && Math.abs(speed) < 3));
   clutch = damp(clutch, pull ? 1 : 0, 18, dt);
   footK = damp(footK, riding && Math.abs(speed) < 0.6 && !held.gas && !held.wheelie && wheelie < 0.05 && !window.trick ? 1 : 0, 7, dt);
-  const tail = riding && wheelie > Math.min(1.22, num('basik')*0.97) && speed > 3;
+  const tail = false;
   const lowB = riding && Math.abs(speed) > 4 && (num('low') >= 0.6 || (bikeHit > 0 && num('low') >= 0.25));
   const lowC = driving && Math.abs(cspeed) > 4 && (num('clow') >= 0.6 || (carHit > 0 && num('clow') >= 0.25));
   const at = [];
@@ -2231,6 +2235,7 @@ function card(text, fn){
   im.style.cssText = 'width:100%;aspect-ratio:2.25;display:block'; b.append(im, text); return [b, im];
 }
 const CARICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-22 -9 98 42" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"><path d="M8 17H5v-5l8-2 6-5h13l8 6 9 2v4h-4M17 17h19"/><circle cx="12.5" cy="17" r="3.5"/><circle cx="40.5" cy="17" r="3.5"/></svg>');
+window.carMenu = carMenu; window.carBox = carBox;
 function carMenu(){
   carBox.innerHTML = '<b>Araba çağır</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"></div>';
   CARS.forEach(file => {
@@ -2290,6 +2295,7 @@ function burnout(dt){
 
 // character.glb (Character Creator ve Mixamo kemikleri)
 let ch = null, bones = {}, rest = [];
+Object.defineProperty(window,'ch',{get:()=>ch, configurable:true});Object.defineProperty(window,'bones',{get:()=>bones, configurable:true});
 loader.load('character.glb', g => {
   const all = []; g.scene.traverse(o => o.isBone && all.push(o));
   const clean = b => b.name.toLowerCase().replace(/cc_base_|mixamorig\d*|_\d+$/g,'').replace(/[^a-z]/g,'');
@@ -2476,7 +2482,8 @@ async function loadMp3(){
 // Online
 const net = el('', panel); net.hidden = true;
 let peer = null, conns = [], room = get('room') || '', myName = get('name') || 'Sürücü';
-const friends = new Map();
+const friends = new Map(); window.FR = friends;
+
 function label(t){ const s = new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(256,64,g => { g.font = 'bold 36px system-ui'; g.textAlign = 'center'; g.fillStyle = '#000a'; g.fillRect(0,0,256,64); g.fillStyle = '#fff'; g.fillText(t,128,44,250); })})); s.scale.set(1.6,0.4,1); s.position.y = 2.4; return s; }
 function receive(d){ netReceive(d); }
 function wire(c, host){ c.on('open', () => { conns.push(c); msg('Arkadaş bağlandı.'); }); c.on('data', d => { receive(d); if (host) conns.forEach(o => o !== c && o.send(d)); }); c.on('close', () => conns = conns.filter(o => o !== c)); }
@@ -2668,7 +2675,7 @@ renderer.render = (s,c) => {
 document.head.insertAdjacentHTML('beforeend', '<style>body.nohud #speed{display:block}</style>');
 winB.style.display = 'none';
 try{ if (!localStorage.getItem('fov3')){ localStorage.setItem('fov3',1); $('fov').value = 60; ui.fov = '60'; localStorage.setItem('ui', JSON.stringify(ui)); applyUI(); } }catch(e){}
-horn.textContent = '📯'; horn.setAttribute('aria-label','Korna');
+horn.textContent = ''; horn.setAttribute('aria-label','Korna');
 horn.style.cssText = 'position:fixed;left:calc(50% + 62px);bottom:calc(10px + env(safe-area-inset-bottom));width:46px;height:46px;padding:0;border-radius:50%;background:#0003;font-size:20px';
 const sounds = {};
 const loadSound = name => sounds[name] ??= fetch(name).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => audio.decodeAudioData(b)).catch(() => { msg(name+' bulunamadı.'); return null; });
@@ -2769,7 +2776,7 @@ renderer.render = (s,c) => {
 }
 
 // ---------- Ayarların en üstü ----------
-$('panel').insertAdjacentHTML('afterbegin', '<div id="brand"><b>By Coded Ruzgar</b><a href="https://www.instagram.com/ruzgarerbs77/" target="_blank" rel="noopener">📷 Instagram @ruzgarerbs77</a><br><button id="factory" style="margin-top:10px;background:#b91c1c">↺ Ayarları sıfırla</button></div>');
+$('panel').insertAdjacentHTML('afterbegin', '<div id="brand"><b>By Coded Ruzgar</b><a href="https://www.instagram.com/ruzgarerbs77/" target="_blank" rel="noopener">Instagram @ruzgarerbs77</a><br><button id="factory" style="margin-top:10px;background:#b91c1c">↺ Ayarları sıfırla</button></div>');
 $('factory').onclick = () => {
   if (!confirm('Tüm ayarlar (motor, araba, buton yerleri) ilk haline dönsün mü?')) return;
   try{
@@ -3792,7 +3799,7 @@ function poseDriver(){
   const at = (x,y,z) => base.localToWorld(V(x,y,z));
   const ex = num('eyeX')*L_, ey = num('eyeY')*L_ - carDrop(), ez = num('eyeZ')*L_;
   const k = boat ? 1.05 : clamp(L_/4.3, 0.75, 1.15)*0.9;
-  ch.visible = true;
+  ch.visible = !(driving && !first && carSource?.userData.file === '2013_bmw_m5_f10');
   ch.traverse(o => { if (o.isMesh && o.userData.hide) o.visible = false; });
   rest.forEach(([b,r]) => b.quaternion.copy(r));
   ch.quaternion.copy(q); ch.rotateY(flip); ch.scale.setScalar(ch.userData.s*k); ch.position.set(0,0,0); ch.updateMatrixWorld(true);
@@ -4153,7 +4160,7 @@ const tl = n => Math.round(n).toLocaleString('tr-TR') + ' ₺';
 const saatYaz = () => String(Math.floor(G.dk/60)).padStart(2,'0') + ':' + String(Math.floor(G.dk%60)).padStart(2,'0');
 const kazan = (n, neden) => { G.para = G.kurucu ? 1e9 : G.para + Math.round(n); saveG(); ciz(); msg((n > 0 ? '+' : '') + tl(n) + ' · ' + neden); };
 let sonHud = '';
-function ciz(){ const t = `💰 ${G.kurucu ? '∞' : tl(G.para)}  ·  Gün ${G.gun} ${saatYaz()}`; if (t !== sonHud) hud.textContent = sonHud = t; }
+function ciz(){ const t = `${G.kurucu ? '∞' : tl(G.para)}  ·  Gün ${G.gun} ${saatYaz()}`; if (t !== sonHud) hud.textContent = sonHud = t; }
 const vakit = () => { const h = G.dk/60; return h >= 6 && h < 10 ? 'Sabah' : h >= 10 && h < 18 ? 'Öğle' : h >= 18 && h < 20.5 ? 'Gün batımı' : 'Gece'; };
 let otoSaat = true; try{ otoSaat = localStorage.getItem('otoSaat') !== '0'; }catch(e){}
 function saatStep(dt){
@@ -4180,6 +4187,7 @@ $('mount').onclick = e => { if (!riding && !driving && gecikti() && window.bikeK
 
 // ---------- Kuryelik ----------
 const kahveler = MAP ? MAP.kahveler : [...ozel().values()].filter(o => o.t === 'kahve').map(o => ({ad:o.ad, x:o.i*60+30, z:o.j*60+9}));
+window.KH = kahveler; window.TL = tl; window.KILIT = kilitle;
 const PLACES = window.PLACES, setWay = window.setWay;
 if (MAP){ PLACES.length = 0; if (MAP.koy) MAP.hayratlar.forEach(h => PLACES.push({n:h.ad, x:h.x, z:h.z, c:'#0ea5e9'})); }
 kahveler.forEach(k => PLACES.push({n:k.ad, x:k.x, z:k.z-4, c:'#f59e0b'}));
@@ -4212,11 +4220,11 @@ let teker = 0, tekerPara = 0;
 function isStep(dt){
   const who = driving ? car : riding ? bike : rider, v = Math.abs(driving ? cspeed : riding ? speed : 0);
   kahveYakin = kahveler.find(k => Math.hypot(who.position.x-k.x, who.position.z-k.z) < 13) || null;
-  isal.hidden = !(kahveYakin && !is_ && v < 3 && panel10.hidden && !crash); if (!isal.hidden) isal.textContent = '☕ İş al';
+  isal.hidden = !(kahveYakin && !is_ && v < 3 && panel10.hidden && !crash); if (!isal.hidden) isal.textContent = 'İş al';
   if (is_){
     is_.kalan -= dt; if (crash && !is_.crashed){ is_.ezik = true; msg('Paket ezildi!'); } is_.crashed = !!crash;
     const d = Math.hypot(who.position.x-is_.x, who.position.z-is_.z);
-    isEl.hidden = false; isEl.textContent = `📦 ${is_.mal} → ${is_.kim} · ${Math.round(d)} m · ${is_.kalan > 0 ? Math.ceil(is_.kalan)+' sn' : 'geç kaldın'}`;
+    isEl.hidden = false; isEl.textContent = `${is_.mal} → ${is_.kim} · ${Math.round(d)} m · ${is_.kalan > 0 ? Math.ceil(is_.kalan)+' sn' : 'geç kaldın'}`;
     if (d < 6 && v < 3){ let u = is_.ucret; const not = []; if (is_.kalan <= 0){ u *= 0.5; not.push('geç'); } if (is_.ezik){ u *= 0.7; not.push('ezik'); } G.is++; const kim = is_.kim; birak(); kazan(u, kim + ' teslim aldı' + (not.length ? ' ('+not.join(', ')+')' : '')); }
   }
   // Tek teker harçlığı: seyirciler para atar
@@ -4232,7 +4240,7 @@ function kilitle(){
   carBox.querySelectorAll('button[data-key]').forEach(b => {
     const k = b.dataset.key; if (window.owns(k)) return;
     const eski = b.onclick; b.classList.add('kilit');
-    const f = document.createElement('span'); f.className = 'fiyat'; f.textContent = '🔒 ' + tl(FIYAT[k]); b.append(f);
+    const f = document.createElement('span'); f.className = 'fiyat'; f.textContent = '' + tl(FIYAT[k]); b.append(f);
     b.onclick = () => {
       const ad = b.textContent.replace(f.textContent,'').trim();
       if (G.para < FIYAT[k]) return msg(ad + ' için ' + tl(FIYAT[k]-G.para) + ' daha kazan.');
@@ -4273,6 +4281,7 @@ function tampon(P, f){                       // f: saniyedeki ateşleme; 2 saniy
   return buf;
 }
 let motor = null, cikis = null, rpmS = 0, gazS = false, vitesS = 0, turbo = null, gurultu = null;
+Object.defineProperty(window,'gurultu',{get:()=>gurultu, configurable:true}); window.patla = patla;
 function sesKur(ad){
   if (!cikis){
     cikis = audio.createDynamicsCompressor(); cikis.threshold.value = -12; cikis.connect(audio.destination);
@@ -4403,8 +4412,8 @@ else { sea.visible = false; view.visible = false; MAP.manzara(); if (window.boat
 
 // ---------- Ayarların en altı: grafik ve kod ----------
 const panel_ = $('panel'), alt = document.createElement('div'); alt.id = 'alt';
-alt.innerHTML = `<b class="bas">🎮 Grafik</b><div id="gsec"></div><b class="bas">🎁 Kod kullan</b><div class="sira"><input id="kodgir" placeholder="Redeem kodu" autocapitalize="off" autocorrect="off"><button id="kodkul">Kullan</button></div>
-<div id="kurucu" hidden><b class="bas">👑 Kod oluştur (kurucu)</b><div class="sira"><input id="kodpara" type="number" inputmode="numeric" placeholder="Para miktarı" value="10000"><button id="kodyap">Oluştur</button></div><textarea id="kodcik" rows="3" readonly></textarea><button id="kodkopya">Kopyala</button></div>
+alt.innerHTML = `<b class="bas">Grafik</b><div id="gsec"></div><b class="bas">Kod kullan</b><div class="sira"><input id="kodgir" placeholder="Redeem kodu" autocapitalize="off" autocorrect="off"><button id="kodkul">Kullan</button></div>
+<div id="kurucu" hidden><b class="bas">Kod oluştur (kurucu)</b><div class="sira"><input id="kodpara" type="number" inputmode="numeric" placeholder="Para miktarı" value="10000"><button id="kodyap">Oluştur</button></div><textarea id="kodcik" rows="3" readonly></textarea><button id="kodkopya">Kopyala</button></div>
 <button id="cikis">Hesaptan çık (${KIM || 'misafir'})</button>`;
 panel_.append(alt);
 ['qual','shad','lite'].forEach(id => { const l = $(id)?.closest('label'); if (l) $('gsec').append(l); });
@@ -4432,7 +4441,7 @@ async function kodKullan(metin){
   }
   if (!tutar) return msg('Kod geçersiz.');
   if (G.kodlar.includes(iz)) return msg('Bu kodu bu hesapta zaten kullandın.');
-  G.kodlar.push(iz); G.para += tutar; saveG(); msg('🎁 +' + tutar.toLocaleString('tr-TR') + ' ₺ hesabına eklendi!'); $('kodgir').value = '';
+  G.kodlar.push(iz); G.para += tutar; saveG(); msg('+' + tutar.toLocaleString('tr-TR') + ' ₺ hesabına eklendi!'); $('kodgir').value = '';
 }
 $('kodkul').onclick = () => kodKullan($('kodgir').value);
 let ozel_ = null; try{ const k = sessionStorage.getItem('tsk_anahtar'); if (k && G.kurucu) ozel_ = unb64(k); }catch(e){}
@@ -4459,9 +4468,9 @@ if (giris){
   const hata = t => $('ghata').textContent = t;
   function haritalar(ad){
     ekran(`<div id="galt">Hoş geldin ${ad} · haritanı seç</div><div class="gsira">
-      <button class="harita" data-m="istanbul">🌉 Büyük İstanbul<i>Boğaz, köprü, sahil</i></button>
-      <button class="harita" data-m="mahalle">🏘️ Mahalle<i>Dar sokaklar · hafif, kasmaz</i></button>
-      <button class="harita" data-m="koy">🌾 Köy<i>Taş evler, hayratlar, çamur</i></button></div>
+      <button class="harita" data-m="istanbul">Büyük İstanbul<i>Boğaz, köprü, sahil</i></button>
+      <button class="harita" data-m="mahalle">Mahalle<i>Dar sokaklar · hafif, kasmaz</i></button>
+      <button class="harita" data-m="koy">Köy<i>Taş evler, hayratlar, çamur</i></button></div>
       <div class="gsira"><button class="ikinci" id="gdegis">Hesap değiştir</button></div>`);
     gic.querySelectorAll('.harita').forEach(b => b.onclick = () => gir(ad, b.dataset.m));
     $('gdegis').onclick = () => giriste();
@@ -4598,9 +4607,9 @@ function benPoz(){
   });
 }
 // ----- Etkileşim arayüzü -----
-const dg = document.createElement('button'); dg.id = 'konus'; dg.textContent = '💬 Konuş'; dg.hidden = true; document.body.append(dg);
+const dg = document.createElement('button'); dg.id = 'konus'; dg.textContent = 'Konuş'; dg.hidden = true; document.body.append(dg);
 const kv = document.createElement('div'); kv.id = 'kavga'; kv.hidden = true; document.body.append(kv);
-kv.innerHTML = `<div class="can"><span>Sen</span><i id="canb"></i></div><div class="can"><span id="dusman"></span><i id="cand"></i></div><div class="dug"><button id="yum">👊 Yumruk</button><button id="tek">🦵 Tekme</button><button id="kac">🏃 Kaç</button></div>`;
+kv.innerHTML = `<div class="can"><span>Sen</span><i id="canb"></i></div><div class="can"><span id="dusman"></span><i id="cand"></i></div><div class="dug"><button id="yum">Yumruk</button><button id="tek">Tekme</button><button id="kac">Kaç</button></div>`;
 const st2 = document.createElement('style'); st2.textContent = `#konus{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;background:#14532d;color:#fff;border:2px solid #8ee6a8;border-radius:16px;padding:10px 18px;font:800 15px system-ui}
 #kavga{position:fixed;left:0;right:0;margin:0 auto;top:calc(72px + env(safe-area-inset-top));z-index:8;width:min(330px,86vw);text-align:center}#kavga .can{position:relative;background:#000a;border-radius:9px;height:20px;margin-bottom:5px;overflow:hidden;color:#fff;font:700 12px/20px system-ui}
 #kavga i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#f05b3c,#a01c10);transition:width .2s}#kavga span{position:relative;z-index:1;text-shadow:0 1px 2px #000}#kavga .dug{position:fixed;left:0;right:0;justify-content:center;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px}
@@ -4627,9 +4636,9 @@ const kartAc = (baslik, yazi, dugmeler) => window.kart(baslik, yazi, dugmeler);
 dg.onclick = () => {
   const n = yakin; if (!n) return; n.durdu = 6; n.yon = Math.atan2(rider.position.x-n.g.position.x, rider.position.z-n.g.position.z);
   kartAc(n.ad, `<div>"${['Buyur yeğenim?','Ne var ne yok?','Hayırdır?','Selamünaleyküm.'][Math.floor(rnd(0,4))]}"</div>`, [
-    ['👋 Selam ver', () => msg(n.ad + ': "' + ['Aleykümselam, kolay gelsin.','Ali Osman kahvesine uğra, iş var.','Motoru yavaş sür evlat.','Çaylar benden!'][Math.floor(rnd(0,4))] + '"')],
-    ['💰 Haraç iste', () => { if (n.alindi) return msg(n.ad + ': "Daha yeni verdim ya!"'); if (Math.random() < 0.45){ const p = Math.round(rnd(5,20))*10; n.alindi = true; n.kacti = 5; G.para += p; saveG(); msg(n.ad + ' korktu, ' + p + ' ₺ verdi ve uzaklaştı.'); } else kartAc(n.ad, '<div>"Sen kimden haraç istiyorsun lan?"</div>', [['👊 Kavga et', () => kavgaBasla(n)], ['Kusura bakma abi', () => msg('Geri adım attın.')]]); }],
-    ['👊 Kavga et', () => kavgaBasla(n)]]);
+    ['Selam ver', () => msg(n.ad + ': "' + ['Aleykümselam, kolay gelsin.','Ali Osman kahvesine uğra, iş var.','Motoru yavaş sür evlat.','Çaylar benden!'][Math.floor(rnd(0,4))] + '"')],
+    ['Haraç iste', () => { if (n.alindi) return msg(n.ad + ': "Daha yeni verdim ya!"'); if (Math.random() < 0.45){ const p = Math.round(rnd(5,20))*10; n.alindi = true; n.kacti = 5; G.para += p; saveG(); msg(n.ad + ' korktu, ' + p + ' ₺ verdi ve uzaklaştı.'); } else kartAc(n.ad, '<div>"Sen kimden haraç istiyorsun lan?"</div>', [['Kavga et', () => kavgaBasla(n)], ['Kusura bakma abi', () => msg('Geri adım attın.')]]); }],
+    ['Kavga et', () => kavgaBasla(n)]]);
 };
 const sayi = () => window.LITE || $('qual').value === '0' ? 2 : MAP ? 4 : 3;
 function yerBul(p){
@@ -4730,6 +4739,7 @@ $('unstick').onclick = () => {
   speed = 0; cspeed = 0; $('info').textContent = 'Yola ışınlandın.';
 };
 
+window.msg = t => document.getElementById('info').textContent = t;
 // ---------- Performans (Kalite "yüksek" değilse) ----------
 const hizli = () => {
   if ($('qual').value === '2') return;
@@ -4742,7 +4752,7 @@ hizli(); ['qual','shad'].forEach(id => $(id).addEventListener('change', () => se
 
 // ---------- Tamirci Rüzgar ----------
 G.mod ||= {};
-const TX = 0, TZ = 30;
+const TX = 70, TZ = 30;
 const URUN = [['patlat','Patlatan egzoz (ses aynı)',6000],['parlak','Egzoz parlatıcı',1500],['yazilim','Motor yazılımı (tüm arabalar)',15000]];
 const guclendir = () => Object.values(CARSPEC).forEach(c => { c.acc *= 1.25; c.top += 25; });
 if (G.mod.yazilim) guclendir();
@@ -4752,24 +4762,93 @@ if (G.mod.yazilim) guclendir();
   for (const [ry,dz] of [[0,0.05],[Math.PI,-0.05]]){ const l = new THREE.Mesh(PLANE, signMat('TAMİRCİ RÜZGAR','#166534')); l.scale.set(8,1.5,1); l.position.set(0,5,dz); l.rotation.y = ry; t.add(l); }
 }
 const panel = document.createElement('div');
-panel.style.cssText = 'position:fixed;inset:12% 18%;z-index:50;background:#111c;color:#fff;border:2px solid #22c55e;border-radius:16px;padding:14px;overflow:auto;font:15px system-ui'; panel.hidden = true; document.body.append(panel);
+panel.style.cssText = 'position:fixed;top:8px;bottom:8px;right:8px;width:230px;z-index:50;background:#111c;color:#fff;border:2px solid #22c55e;border-radius:16px;padding:14px;overflow:auto;font:15px system-ui'; panel.hidden = true; document.body.append(panel);
 function ciz(){
-  panel.innerHTML = '<b>🔧 Tamirci Rüzgar</b>';
+  panel.innerHTML = '<b>Tamirci Rüzgar</b>';
   const ekle = (yazi, tik) => { const b = document.createElement('button'); b.textContent = yazi; b.style.cssText = 'display:block;width:100%;margin-top:8px;padding:10px'; b.onclick = tik; panel.append(b); };
-  for (const [k,ad,f] of URUN) ekle(ad + ' · ' + (G.mod[k] ? '✅ takılı' : tl(f)), () => {
+  for (const [k,ad,f] of URUN) ekle(ad + ' · ' + (G.mod[k] ? 'takılı' : window.TL(f)), () => {
+    bak = k === 'yazilim' ? [0,5,1.6] : [Math.PI,3.6,0.9];
     if (G.mod[k]) return;
     if (!G.kurucu && G.para < f) return msg('Paran yetmiyor.');
     if (!G.kurucu) G.para -= f; G.mod[k] = true; if (k === 'yazilim') guclendir(); saveG(); ciz();
   });
-  ekle('Araç seç', () => { panel.hidden = true; carMenu(); kilitle(); carBox.hidden = false; });
-  ekle('Kapat', () => panel.hidden = true);
+  ekle('Araç seç', () => { panel.hidden = true; carMenu(); window.KILIT?.(); carBox.hidden = false; });
+  const renk = document.createElement('input'); renk.type = 'color'; renk.value = $('ccolor').value; renk.style.cssText = 'width:100%;height:40px;margin-top:8px';
+  renk.onfocus = () => bak = [0.9,7,2]; renk.onchange = () => { $('ccolor').value = renk.value; if (carBody) buildCar(); };
+  panel.append('Kaporta rengi', renk);
+  ekle('Çık', () => panel.hidden = true);
 }
-const tb = document.createElement('button'); tb.id = 'tamirci'; tb.textContent = '🔧'; $('unstick').after(tb);
+const tb = document.createElement('button'); tb.id = 'tamirci'; tb.textContent = ''; $('unstick').after(tb);
+let bak = [0.9,7,2];
+function gir(){
+  if (driving){ car.position.set(82, groundAt(82,30), 30); car.rotation.y = -Math.PI/2; cspeed = 0; }
+  else if (riding){ bike.position.set(82, 0, 30); speed = 0; }
+  bak = [0.9,7,2]; ciz(); panel.hidden = false;
+}
 tb.onclick = () => {
-  const o = driving ? car : riding ? bike : rider, d = Math.hypot(o.position.x-TX, o.position.z-TZ);
-  if (d < 12){ ciz(); panel.hidden = false; return; }
-  o.position.x = TX; o.position.z = TZ; speed = 0; cspeed = 0; msg('Tamirci Rüzgar\'a geldin. 🔧 tuşuna tekrar bas.');
+  const o = driving ? car : riding ? bike : rider;
+  if (Math.hypot(o.position.x-TX, o.position.z-TZ) < 14) return gir();
+  o.position.x = TX; o.position.z = TZ; speed = 0; cspeed = 0; msg('Tamirci Rüzgar\'ın önündesin.');
 };
+const dugme = (ust, tik) => { const b = document.createElement('button'); b.hidden = true; b.style.cssText = `position:fixed;left:50%;top:${ust};transform:translateX(-50%);z-index:20;padding:10px 18px;border-radius:14px;border:2px solid #ffb020;background:#7c2d12;color:#fff;font:bold 15px system-ui`; b.onclick = tik; document.body.append(b); return b; };
+const tGir = dugme('48%', gir); tGir.textContent = 'İçeri gir';
+function garaj(B){
+  B.add(BOX,stone,30,2.5,30,0.6,5,20); B.solid(30,30,0.6,20);
+  for (const z of [20,40]){ B.add(BOX,stone,22,2.5,z,16,5,0.6); B.solid(22,z,16,0.6); }
+  B.add(BOX,iron,22,5.2,30,17,0.4,21); B.add(BOX,iron,22,0.05,30,16,0.04,20);
+  B.sign('TAMİRCİ RÜZGAR','#166534',13.4,5,30,-Math.PI/2,14,1.8);
+  for (const z of [23,37]) B.add(BOX,iron,27,0.7,z,2,1.4,3);
+}
+const r1 = renderer.render;
+renderer.render = (sc,c) => {
+  if (!panel.hidden && c === camera){
+    const o = driving ? car : riding ? bike : rider, a = o.rotation.y + bak[0];
+    c.position.set(o.position.x + Math.sin(a)*bak[1], o.position.y + bak[2], o.position.z + Math.cos(a)*bak[1]);
+    c.lookAt(o.position.x, o.position.y+0.6, o.position.z); c.updateMatrixWorld();
+  }
+  r1.call(renderer, sc, c);
+};
+
+// ---------- Kahve menüsü ve açlık ----------
+G.tok ??= 100;
+const MENU = {icecek:[['cay','Çay',5,8,28],['kahve','Kahve',15,10,43],['oralet','Oralet',5,8,57],['kola','Kola',12,10,71]],
+  yemek:[['tost','Tost',15,35,28],['menemen','Menemen',25,55,42],['simit','Simit & Peynir',10,30,57],['kistirma','Kıstırma',8,20,72]]};
+const ac = document.createElement('div'); ac.style.cssText = 'position:fixed;right:150px;top:14px;z-index:15;padding:6px 10px;border-radius:12px;background:#000a;color:#fff;font:bold 13px system-ui'; document.body.append(ac);
+const salon = document.createElement('div'); salon.hidden = true; salon.style.cssText = 'position:fixed;inset:0;z-index:60;background:#000;display:flex;align-items:center;justify-content:center;color:#fff;font:bold 16px system-ui'; document.body.append(salon);
+let sayac = null;
+function sahne(resim, yazi, tuslar){
+  salon.innerHTML = `<div style="position:relative;width:min(100vw,177vh)"><img src="${resim}.jpg" style="display:block;width:100%;max-height:100vh;object-fit:contain"><div style="position:absolute;top:6px;left:0;right:0;text-align:center;text-shadow:0 0 6px #000">${yazi}</div></div>`;
+  const kutu = salon.firstChild;
+  for (const [ad,css,tik] of tuslar){ const b = document.createElement('button'); b.textContent = ad; b.style.cssText = 'position:absolute;padding:8px 14px;border-radius:10px;border:0;background:#000b;color:#fff;font:bold 14px system-ui;' + css; b.onclick = tik; kutu.append(b); }
+  salon.hidden = false;
+}
+const kapat = () => { clearInterval(sayac); salon.hidden = true; };
+function menu(tur){
+  const diger = tur === 'icecek' ? 'yemek' : 'icecek';
+  sahne(tur, '', [...MENU[tur].map(u => [`${u[2]} ₺`, `left:${u[4]}%;top:68%;width:13%;height:27%;transform:translateX(-50%);background:transparent;display:flex;align-items:flex-start;justify-content:center;text-shadow:0 0 4px #000`, () => siparis(u)]),
+    [diger === 'yemek' ? 'Yemekler' : 'İçecekler', 'right:8px;top:8px', () => menu(diger)], ['Çık', 'left:8px;top:8px', kapat]]);
+}
+function siparis([id,ad,fiyat,doyum]){
+  if (!G.kurucu && G.para < fiyat) return msg('Paran yetmiyor.');
+  if (!G.kurucu) G.para -= fiyat;
+  saveG(); let n = 10;
+  const bekle = () => sahne('yemek', `${ad} hazırlanıyor… ${n}`, []);
+  bekle(); sayac = setInterval(() => {
+    if (--n > 0) return bekle();
+    clearInterval(sayac);
+    sahne(id, `${ad} önünde`, [['Ye / İç', 'left:50%;bottom:8px;transform:translateX(-50%)', () => { G.tok = Math.min(100, G.tok+doyum); saveG(); menu('yemek'); }]]);
+  }, 1000);
+}
+const kGir = dugme('76%', () => menu('icecek')); kGir.textContent = 'Kahveye gir';
+let say = 0;
+setInterval(() => {
+  const o = driving ? car : riding ? bike : rider, dur = Math.abs(driving ? cspeed : riding ? speed : 0) < 3;
+  tGir.hidden = !(dur && panel.hidden && Math.hypot(o.position.x-TX, o.position.z-TZ) < 9);
+  kGir.hidden = !(dur && salon.hidden && (window.KH||[]).some(k => Math.hypot(o.position.x-k.x, o.position.z-k.z) < 13));
+  if (++say % 12 === 0){ G.tok = Math.max(0, G.tok-1); if (G.tok === 15) msg('Acıktın, bir kahveye uğra.'); saveG(); }
+  ac.textContent = `Tokluk %${G.tok}`;
+}, 500);
+
 // Krom egzoz uçları
 const krom = new THREE.Group(); car.add(krom);
 const kromM = new THREE.MeshStandardMaterial({color:0xffffff, metalness:1, roughness:0.08, emissive:0x333333});
@@ -4781,6 +4860,78 @@ setInterval(() => {
   if (G.mod.patlat && driving && audio && gurultu && eskiGaz && !gaz && Math.abs(cspeed) > 6) for (let n=0, a=0.03; n<5; n++){ patla(0.35+Math.random()*0.3, a); a += 0.06+Math.random()*0.1; }
   eskiGaz = gaz;
 }, 100);
+
+const svg = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${d}</svg>`;
+tb.innerHTML = svg('<path d="M14 6a4 4 0 0 0 5 5L9 21l-4-4L15 7"/>');
+$('unstick').innerHTML = svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>');
+
+// ---------- Tamirci: grafiti, masa, takım dolabı, lastik ----------
+{
+  const g = new THREE.Group(); scene.add(g);
+  const graf = (yazi, r1_, r2) => new THREE.MeshBasicMaterial({transparent:true, map:canvasTex(512,256,c => {
+    for (let n=0;n<90;n++){ c.fillStyle = [r1_,r2,'#fde047'][n%3]+'99'; c.beginPath(); c.arc(40+Math.random()*430, 40+Math.random()*180, 3+Math.random()*22, 0, 7); c.fill(); }
+    c.font = 'italic 900 90px system-ui'; c.textAlign = 'center'; c.lineWidth = 16; c.strokeStyle = '#111'; c.strokeText(yazi,256,160,480); c.fillStyle = '#fff'; c.fillText(yazi,256,160,480); })});
+  const duvar = (m,x,z,ry,w) => { const o = new THREE.Mesh(PLANE,m); o.position.set(x,2.4,z); o.rotation.y = ry; o.scale.set(w,3.4,1); g.add(o); };
+  duvar(graf('RÜZGAR','#ef4444','#3b82f6'), 89.65, 30, -Math.PI/2, 11);
+  duvar(graf('TURBO','#a855f7','#22c55e'), 82, 20.35, 0, 9); duvar(graf('DRIFT 34','#f97316','#06b6d4'), 82, 39.65, Math.PI, 9);
+  const kutu_ = (c,x,y,z,w,h,d) => { const o = new THREE.Mesh(BOX, new THREE.MeshStandardMaterial({color:c, roughness:0.6})); o.position.set(x,y,z); o.scale.set(w,h,d); g.add(o); };
+  for (const z of [23,37]){ kutu_(0x8b5a2b,79,0.95,z,2.4,0.1,1.2); for (const dx of [-1.1,1.1]) for (const dz of [-0.5,0.5]) kutu_(0x222222,79+dx,0.45,z+dz,0.1,0.9,0.1);
+    kutu_(0xdc2626,78.4,1.2,z,0.6,0.4,0.4); kutu_(0x9ca3af,79.4,1.05,z,0.8,0.08,0.12); kutu_(0x991b1b,86,0.9,z,1.6,1.8,0.8); for (const y of [0.5,0.9,1.3]) kutu_(0xd1d5db,85.55,y,z,0.72,0.05,0.5); }
+  for (let n=0;n<8;n++){ const l = new THREE.Mesh(new THREE.TorusGeometry(0.4,0.17,8,18).rotateX(Math.PI/2), new THREE.MeshStandardMaterial({color:0x151515})); l.position.set(88.5, 0.2+(n%4)*0.34, n<4 ? 22 : 38); g.add(l); }
+}
+function boya(mesh, renk){ for (const o of mesh) o.traverse(m => { if (m.isMesh){ const k = [m.material].flat().map(x => { const y = x.clone(); y.color?.set(renk); return y; }); m.material = Array.isArray(m.material) ? k : k[0]; } }); }
+const ciz0 = ciz;
+ciz = () => { ciz0();
+  for (const [ad, hedef] of [['Jant rengi', () => driving ? carWheels.map(w => w.spin) : wheels], ...(riding ? [['Motor rengi', () => [body]]] : [])]){
+    const r = document.createElement('input'); r.type = 'color'; r.style.cssText = 'width:100%;height:36px'; r.onfocus = () => bak = ad === 'Jant rengi' ? [1.57,3,0.7] : [0.9,4,1.4]; r.onchange = () => boya(hedef().filter(Boolean), r.value); panel.append(ad, r); }
+};
+
+// ---------- Fotoğraf modu ----------
+renderer.domElement.id = 'oyun';
+const st = document.createElement('style'); st.textContent = 'body.foto *{visibility:hidden!important} body.foto #oyun,body.foto #fbar,body.foto #fbar *{visibility:visible!important}'; document.head.append(st);
+const fbar = document.createElement('div'); fbar.id = 'fbar'; fbar.hidden = true; fbar.style.cssText = 'position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:70;display:flex;gap:10px;background:#000b;color:#fff;padding:10px;border-radius:14px;font:13px system-ui';
+fbar.innerHTML = '<label>Yakınlık <input id="fz" type="range" min="20" max="90" value="60" style="direction:rtl"></label><select id="fe"><option value="">Normal</option><option value="grayscale(1)">Siyah beyaz</option><option value="sepia(.8)">Eski</option><option value="saturate(1.8) contrast(1.1)">Canlı</option><option value="brightness(.85) contrast(1.3) saturate(.8)">Sinema</option></select><button id="fk">Kapat</button>';
+document.body.append(fbar);
+let fov0 = camera.fov;
+const foto = document.createElement('button'); foto.innerHTML = svg('<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13.500" r="3.500"/><path d="M8 7l2-3h4l2 3"/>'); tb.after(foto);
+foto.onclick = () => { fov0 = camera.fov; fbar.hidden = false; document.body.classList.add('foto'); };
+$('fe').onchange = () => renderer.domElement.style.filter = $('fe').value;
+$('fk').onclick = () => { fbar.hidden = true; document.body.classList.remove('foto'); renderer.domElement.style.filter = ''; camera.fov = fov0; camera.updateProjectionMatrix(); };
+
+// ---------- Namaz ----------
+const nGir = dugme('62%', () => {
+  const k = document.createElement('div'); k.style.cssText = 'position:fixed;inset:0;z-index:80;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font:20px system-ui;opacity:0;transition:opacity 1.5s'; document.body.append(k); requestAnimationFrame(() => k.style.opacity = 1);
+  let n = 15; const yaz = () => k.textContent = `Namaz kılınıyor… ${n}`; yaz();
+  const t = setInterval(() => { if (--n > 0) return yaz(); clearInterval(t); k.textContent = 'Allah kabul etsin'; k.style.opacity = 0; setTimeout(() => k.remove(), 1600); }, 1000);
+}); nGir.textContent = 'Namaz kıl';
+
+// ---------- Arkadaşın yanına / arkasına bin ----------
+let yolcu = null;
+const yakinArac = () => [...(window.FR?.values() || [])].find(f => (f.mode === 'car' || f.mode === 'bike') && f.g.position.distanceTo(rider.position) < 5);
+const bin = dugme('36%', () => { yolcu = yolcu ? null : yakinArac(); if (!yolcu) rider.position.x += 2.5; });
+setInterval(() => {
+  const yaya = !driving && !riding, p = rider.position, i = Math.floor(p.x/SIZE), j = Math.floor(p.z/SIZE);
+  nGir.hidden = !(yaya && kindOf(i,j) === 1 && Math.hypot(p.x-i*SIZE-30, p.z-j*SIZE-32) < 28);
+  if (yolcu && (!['car','bike'].includes(yolcu.mode) || performance.now()-yolcu.t > 6000 || !yaya)) yolcu = null;
+  bin.hidden = !(yolcu || (yaya && yakinArac())); bin.textContent = yolcu ? 'Araçtan in' : 'Araca bin';
+}, 400);
+const r2 = renderer.render;
+renderer.render = (sc,c) => {
+  if (c === camera){
+    if (!fbar.hidden){ camera.fov = +$('fz').value; camera.updateProjectionMatrix(); }
+    const d = yolcu?.d;
+    if (d?.p && ch){
+      rider.position.copy(yolcu.g.position); rider.rotation.y = yolcu.g.rotation.y;
+      const p = V().fromArray(d.p); if (d.m === 'car') p.x = -p.x; else p.z -= 0.42;
+      yolcu.g.updateMatrixWorld(true);
+      new THREE.Matrix4().compose(p, new THREE.Quaternion().fromArray(d.p,3), V(d.p[7],d.p[7],d.p[7])).premultiply(yolcu.g.matrixWorld).decompose(ch.position, ch.quaternion, ch.scale);
+      let n = 0; ch.traverse(o => { if (o.isBone) o.quaternion.fromArray(d.q, 4*n++); }); bones.hips.position.fromArray(d.hp); ch.visible = true;
+    }
+  }
+  r2.call(renderer, sc, c);
+};
+
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 7'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 </script>
 </body>
 </html>
