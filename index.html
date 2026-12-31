@@ -107,7 +107,7 @@ const G = Object.assign({para:750, gun:1, dk:600, acik:['modifiyeli_cg 2'], borc
 let saveAktif = true;
 const saveG = () => { try{ if (saveAktif) localStorage.setItem(SKEY, JSON.stringify(G)); }catch(e){} };
 if (G.kurucu){ G.borc = 0; if (G.para < 1e9) G.para = 1e9; }
-const CARSPEC = {'1991_honda_civic_eg6':{top:195, acc:10, ses:'i4', direk:1}, '2001_honda_s2000':{top:240, acc:12.5, ses:'i4', direk:1}, 'pack_schafter2':{top:230, acc:11, ses:'i4', direk:1}, 'dogan_slx':{top:165, acc:7, ses:'dogan'}, '2013_bmw_m5_f10':{top:250, acc:13, ses:'i4', direk:1}, '2011_volkswagen_polo_gti':{top:220, acc:12.5, ses:'polo', direk:1}, 'tofas_dogan_slx_beyaz':{top:165, acc:7, ses:'dogan'}, '2025_ford_transit_courier_trend_1.5':{top:150, acc:7, ses:'dizel'}, 'toyota_corola':{top:180, acc:8, ses:'i4'}, 'car':{top:170, acc:8, ses:'i4'}};
+const CARSPEC = {'1991_honda_civic_eg6':{top:195, acc:10, ses:'i4', direk:1}, '2001_honda_s2000':{top:240, acc:12.5, ses:'i4', direk:1}, 'pack__schafter2':{top:230, acc:11, ses:'i4', direk:1}, 'dogan_slx':{top:165, acc:7, ses:'dogan'}, '2013_bmw_m5_f10':{top:250, acc:13, ses:'i4', direk:1}, '2011_volkswagen_polo_gti':{top:220, acc:12.5, ses:'polo', direk:1}, 'tofas_dogan_slx_beyaz':{top:165, acc:7, ses:'dogan'}, '2025_ford_transit_courier_trend_1.5':{top:150, acc:7, ses:'dizel'}, 'toyota_corola':{top:180, acc:8, ses:'i4'}, 'car':{top:170, acc:8, ses:'i4'}};
 const carSpec = () => { const c = CARSPEC[carSource?.userData.file] || CARSPEC.car; return {...c, top:c.top*0.8, acc:c.acc*0.75}; };
 try{ const b = localStorage.getItem('bikef'); if (b && !G.acik.includes(b)) localStorage.setItem('bikef','modifiyeli_cg 2'); }catch(e){}
 
@@ -457,7 +457,7 @@ async function realColors(gltf){
       if (sg.diffuseTexture){ const t = await p.getDependency('texture', sg.diffuseTexture.index); t.colorSpace = THREE.SRGBColorSpace; k.map = t; }
       k.metalness = 0.3; k.roughness = 0.45; k.needsUpdate = true;
     }
-    if (!k.color || k.map || k.vertexColors || Math.min(k.color.r,k.color.g,k.color.b) < 0.7) continue;
+    if (window.bikeKey === 'pack__MT2024' || !k.color || k.map || k.vertexColors || Math.min(k.color.r,k.color.g,k.color.b) < 0.7) continue;
     const n = (m.name+' '+(m.parent?.name||'')+' '+k.name).toLowerCase();
     const set = (c,me,ro) => { k.color.set(c); k.metalness = me; k.roughness = ro; };
     if (/glass|light|lamp|far|lens/.test(n)) continue;
@@ -2185,7 +2185,7 @@ ring.add(new THREE.Mesh(new THREE.BoxGeometry(0.34,0.035,0.02), BOOT)); fakeWhee
 const fakeBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022,0.022,1,10).rotateZ(Math.PI/2), BOOT);
 let winOf = null, panes = [];
 function findPanes(){
-  winOf = carBody; panes = []; if (!carBody) return;
+  winOf = carBody; panes = []; if (!carBody || /honda_civic/.test(carSource?.userData.file)) return;
   const list = meshList(carBody).filter(m => /glass|window/i.test(m.name+' '+[m.material].flat()[0].name) && !/light|lamp|mirror/i.test(m.name));
   carBody.updateWorldMatrix(true,true);
   list.forEach(m => { const b = new THREE.Box3().setFromObject(m), p = new THREE.Group(); p.position.copy(carBody.worldToLocal(b.getCenter(V()))); p.userData.y = p.position.y; carBody.add(p); p.updateWorldMatrix(true,false); p.attach(m); panes.push(p); });
@@ -2193,8 +2193,8 @@ function findPanes(){
 
 // Arabalar menüsü (car.glb, varsa car2.glb, car3.glb)
 const BIKES = ['pack__MT2024','xmax-compressed-compressed','mt09suikast','modifiyeli_cg 2','ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024'];
-const CARS = ['car.glb','toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','tofas_dogan_slx_beyaz.glb','2011_volkswagen_polo_gti.glb','2013_bmw_m5_f10.glb','1991_honda_civic_eg6.glb','2001_honda_s2000.glb','pack_schafter2.glb','dogan_slx.glb'];
-const NICE = {'1991_honda_civic_eg6':'Honda Civic EG6', '2001_honda_s2000':'Honda S2000', 'pack_schafter2':'Schafter', 'dogan_slx':'Doğan SLX (yeni)', 'pack__MT2024':'MT 2024', '2013_bmw_m5_f10':'BMW M5 F10', 'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
+const CARS = ['car.glb','toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','tofas_dogan_slx_beyaz.glb','2011_volkswagen_polo_gti.glb','2013_bmw_m5_f10.glb','1991_honda_civic_eg6.glb','2001_honda_s2000.glb','pack__schafter2.glb','dogan_slx.glb'];
+const NICE = {'1991_honda_civic_eg6':'Honda Civic EG6', '2001_honda_s2000':'Honda S2000', 'pack__schafter2':'Schafter', 'dogan_slx':'Doğan SLX (yeni)', 'pack__MT2024':'MT 2024', '2013_bmw_m5_f10':'BMW M5 F10', 'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
 const savedYaw = name => { const v = get('yaw:'+name); return v === null ? null : +v; };
 const models = [], COLORS = ['#b91c1c','#1d4ed8','#111827','#f8fafc','#15803d','#eab308'], parked = [];
 let cur = 0;
@@ -2267,7 +2267,7 @@ function spawn(m,color){
   // Dar sokakta sağ doluysa sola, öne ya da arkaya koy
   for (const [yan,ileri] of [[3,0],[-3,0],[2.2,0],[-2.2,0],[0,4],[0,-4],[0,7]]){ const qx = rider.position.x + Math.cos(a)*yan + Math.sin(a)*ileri, qz = rider.position.z - Math.sin(a)*yan + Math.cos(a)*ileri; if (!blocked(qx,qz,1.4)){ x = qx; z = qz; break; } }
   if (blocked(x,z,1.4) || (!MAP && x < -127)) return msg(!MAP && x < -127 ? 'Sahile araba gelmez.' : 'Açık yola çık.');
-  const old = park(); if (old) parked.push(old); if (parked.length > 2) scene.remove(parked.shift().g);
+  const old = park(); if (old) scene.remove(old.g); parked.splice(0).forEach(o => scene.remove(o.g));
   use(m,color); car.position.set(x,groundAt(x,z),z); car.rotation.y = a; carBox.hidden = true;
 }
 const oldMount = $('mount').onclick;
@@ -4249,7 +4249,7 @@ function isStep(dt){
 }
 
 // ---------- Kilitli araçlar ----------
-const FIYAT = {'dogan_slx':14000, '1991_honda_civic_eg6':26000, 'pack_schafter2':48000, '2001_honda_s2000':55000, 'pack__MT2024':12000, 'xmax-compressed-compressed':0, mt09suikast:0, '2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
+const FIYAT = {'dogan_slx':14000, '1991_honda_civic_eg6':26000, 'pack__schafter2':48000, '2001_honda_s2000':55000, 'pack__MT2024':0, 'xmax-compressed-compressed':0, mt09suikast:0, '2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
   tofas_dogan_slx_beyaz:12000, car:22000, toyota_corola:28000, '2025_ford_transit_courier_trend_1.5':32000, '2011_volkswagen_polo_gti':40000};
 window.owns = k => G.kurucu || !FIYAT[k] || G.acik.includes(k);
 function kilitle(){
@@ -4802,6 +4802,13 @@ function ciz(){
   const renk = document.createElement('input'); renk.type = 'color'; renk.value = $('ccolor').value; renk.style.cssText = 'width:100%;height:40px;margin-top:8px';
   renk.onfocus = () => bak = [0.9,7,2]; renk.onchange = () => { $('ccolor').value = renk.value; if (carBody) buildCar(); };
   panel.append('Kaporta rengi', renk);
+  const jant = document.createElement('input'); jant.type = 'color'; jant.value = '#c0c4cc'; jant.style.cssText = renk.style.cssText;
+  jant.onchange = () => carWheels.forEach(w => meshList(w.spin).forEach(m => { const boya = o => { if (/tire|tyre|lastik|rubber/i.test(m.name+' '+o.name)) return o; const k = o.clone(); k.color?.set(jant.value); return k; }; m.material = Array.isArray(m.material) ? m.material.map(boya) : boya(m.material); }));
+  panel.append('Jant rengi', jant);
+  ekle('Lift yukarı', () => { if (carBody) carBody.position.y = Math.min(1.2, carBody.position.y + 0.4); });
+  ekle('Lift aşağı', () => { if (carBody) carBody.position.y = Math.max(0, carBody.position.y - 0.4); });
+  ekle('Müzik: sonraki şarkı', () => $('rson').click());
+  ekle('Müzik: çal / durdur', () => $('rcal').click());
   ekle('Çık', () => panel.hidden = true);
 }
 const tb = document.createElement('button'); tb.id = 'tamirci'; tb.textContent = ''; $('unstick').after(tb); if (['otoban','yalova'].includes(MAPID)) tb.style.display = 'none';
@@ -5366,6 +5373,9 @@ setInterval(() => {
     tex.needsUpdate = true;
   }, 100);
 }
+
+// FPS: gölge kapalı, çözünürlük düşük
+setTimeout(() => { renderer.shadowMap.enabled = sun.castShadow = false; renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); resize(); window.FOG = 150; }, 1500);
 </script>
 </body>
 </html>
