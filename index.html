@@ -2200,15 +2200,21 @@ const models = [], COLORS = ['#b91c1c','#1d4ed8','#111827','#f8fafc','#15803d','
 let cur = 0;
 // Arabalar yalnız menüden seçilince indirilir (açılış hızlı, kasma az)
 const carCache = {};
+function kucult(kok){ meshList(kok).forEach(m => [m.material].flat().forEach(k => Object.values(k).forEach(t => {
+  const im = t?.isTexture && t.image; if (!im || !(Math.max(im.width, im.height) > 1024)) return;
+  const o = 1024/Math.max(im.width, im.height), c = document.createElement('canvas'); c.width = Math.round(im.width*o); c.height = Math.round(im.height*o);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); im.close?.(); t.source.data = c; t.needsUpdate = true; }))); }
+const bosalt = kok => meshList(kok).forEach(m => { m.geometry.dispose(); [m.material].flat().forEach(k => { Object.values(k).forEach(t => t?.isTexture && t.dispose()); k.dispose(); }); });
 const loadCar = file => carCache[file] ??= loader.loadAsync(encodeURIComponent(file)).then(g => {
   const name = file === 'car.glb' ? 'car' : file.slice(0,-4);
   g.scene.userData.name = file === 'car.glb' ? 'Araba' : NICE[name] || name;
-  g.scene.userData.file = name; models.push(g.scene);
+  g.scene.userData.file = name; models.push(g.scene); kucult(g.scene);
   return g.scene;
 }).catch(e => { delete carCache[file]; throw e; });
 function use(m, color){
   const src = models[m];
   if (src !== carSource){
+    if (carSource) bosalt(carSource); if (carBody) bosalt(carBody);
     if (/bmw_m5/.test(src.userData.file)) bmwKes(src);
     carSource = src; const s = new THREE.Box3().setFromObject(src).getSize(V()); cyaw = savedYaw(src.userData.file || src.userData.name) ?? (s.x > s.z ? Math.PI/2 : 0);
     $('cpaint').replaceChildren(...meshList(src).map((o,i) => new Option(o.name || 'parça '+i, i)));
@@ -4270,6 +4276,7 @@ carMenu = () => { menu10(); kilitle(); };
 // ---------- Motor sesleri: her ateşleme tek tek üretilir ----------
 // f0: rölantide ateşleme/sn, f1: tam devir; rez: egzoz çınlamaları; ritim: silindirlerin ateşleme aralığı
 const SES = {
+  mt2024:{f0:34, f1:250, ritim:[1.18,.86,.96], rez:[[108,1],[255,.85],[760,.35]], sonum:105, hisirti:.5, lp:[900,7200], g:.62},
   tek:  {f0:19, f1:88,  ritim:[1,1,1,1], rez:[[82,1],[165,.55],[390,.22]], sonum:85,  hisirti:.5, lp:[650,3400], g:.55},
   cg:   {f0:20, f1:95,  ritim:[1,1.04,.97,1], rez:[[74,1],[148,.7],[520,.3]], sonum:75, hisirti:.75, lp:[800,4200], g:.6},
   ikiz: {f0:30, f1:165, ritim:[.75,1.25,.75,1.25], rez:[[96,1],[210,.6],[560,.25]], sonum:95, hisirti:.4, lp:[700,4800], g:.5},
@@ -4280,7 +4287,7 @@ const SES = {
   dogan:{f0:25, f1:170, ritim:[1.08,.9,1.1,.92], rez:[[66,1],[132,.8],[290,.35]], sonum:62, hisirti:.55, lp:[500,3200], g:.6},
   polo: {f0:31, f1:215, ritim:[1.05,.95,1.05,.95], rez:[[78,1],[235,.75],[640,.3]], sonum:100, hisirti:.45, lp:[600,4800], g:.6}
 };
-const BIKESES = {'modifiyeli_cg 2':'cg', mondial:'tek', mt25:'ikiz', mt07:'ikiz', 'motorcycle_yamaha_-_mt_07_2024':'ikiz', 'ImageToStl.com_mt09':'uc', 'suziki-v2':'dort'};
+const BIKESES = {'pack__MT2024':'mt2024', 'modifiyeli_cg 2':'cg', mondial:'tek', mt25:'ikiz', mt07:'ikiz', 'motorcycle_yamaha_-_mt_07_2024':'ikiz', 'ImageToStl.com_mt09':'uc', 'suziki-v2':'dort'};
 function tampon(P, f){                       // f: saniyedeki ateşleme; 2 saniyelik döngü
   const sr = audio.sampleRate, n = sr*2, buf = audio.createBuffer(1,n,sr), d = buf.getChannelData(0);
   const say = Math.round(f*2/P.ritim.length)*P.ritim.length, adim = n/say; let t = 0, tepe = 0;
@@ -5361,9 +5368,9 @@ setInterval(() => {
   const ekran = new THREE.Mesh(new THREE.PlaneGeometry(0.2,0.1), mat); ekran.rotation.set(-0.5, Math.PI, 0, 'YXZ'); lift.add(ekran);
   setInterval(() => {
     ekran.visible = riding; if (!riding) return;
-    const m = bike.getObjectByName(SPEEDOMETER_MESH_NAME);
-    if (m?.isMesh){ tex.flipY = false; m.material = mat; ekran.visible = false; }
-    else ekran.position.set(0, num('farY')*num('len') + 0.14 - bikeDrop(), num('farZ')*num('len') - rearZ - 0.22);
+    let k = null; try{ k = JSON.parse(localStorage.getItem('ekran:'+window.bikeKey)); }catch(e){}
+    if (k){ ekran.position.fromArray(k.p); ekran.quaternion.fromArray(k.q); ekran.scale.setScalar(k.s); }
+    else { ekran.scale.setScalar(1); ekran.rotation.set(-0.5, Math.PI, 0, 'YXZ'); ekran.position.set(0, num('farY')*num('len') + 0.14 - bikeDrop(), num('farZ')*num('len') - rearZ - 0.22); }
     const top = window.topSpeed || 52, {g:v, rev} = gearOf(Math.abs(speed), top);
     g.fillStyle = '#05080c'; g.fillRect(0,0,256,128);
     for (let k=0;k<16;k++){ g.fillStyle = k < rev*16 ? (k > 12 ? '#ef4444' : '#22c55e') : '#1f2937'; g.fillRect(8+k*15,8,11,22); }
@@ -5375,7 +5382,48 @@ setInterval(() => {
 }
 
 // FPS: gölge kapalı, çözünürlük düşük
-setTimeout(() => { renderer.shadowMap.enabled = sun.castShadow = false; renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); resize(); window.FOG = 150; }, 1500);
+setTimeout(() => { renderer.shadowMap.enabled = sun.castShadow = false; renderer.setPixelRatio(Math.min(devicePixelRatio, 0.85)); resize(); window.FOG = 130; }, 1500);
+
+// ===== Serbest kamera, gösterge yerleştirme, plaka, MT sesi =====
+{ let ay = Math.PI, ax = 0.3, uz = 4, koy = false, ek = null; const pts = new Map(), el = renderer.domElement;
+  const bul = () => lift.children.find(o => o.material?.map?.isCanvasTexture && o.geometry.parameters?.width === 0.2);
+  const acik = () => document.body.classList.contains('foto');
+  el.style.touchAction = 'none';
+  el.addEventListener('pointerdown', e => { if (!acik()) return; pts.set(e.pointerId, {x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY}); });
+  el.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX-p.x, dy = e.clientY-p.y;
+    if (pts.size === 1){ ay -= dx*0.008; ax = clamp(ax+dy*0.006, -0.1, 1.45); }
+    else { const o = [...pts.values()].find(q => q !== p), d0 = Math.hypot(p.x-o.x, p.y-o.y), d1 = Math.hypot(e.clientX-o.x, e.clientY-o.y); uz = clamp(uz*d0/Math.max(d1,1), 0.5, 40); }
+    p.x = e.clientX; p.y = e.clientY; });
+  const birak = e => { const p = pts.get(e.pointerId); pts.delete(e.pointerId);
+    if (!p || !koy || Math.hypot(e.clientX-p.x0, e.clientY-p.y0) > 8) return;
+    const r = new THREE.Raycaster(), b = el.getBoundingClientRect(); r.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1, 1-(e.clientY-b.top)/b.height*2), camera);
+    const ekran = bul(), h = r.intersectObject(bike, true).find(h => h.object !== ekran && h.face); if (!h || !ekran) return;
+    const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); if (n.dot(r.ray.direction) > 0) n.negate();
+    ekran.up.set(Math.sin(bike.rotation.y), 0.3, Math.cos(bike.rotation.y)); ekran.position.copy(lift.worldToLocal(h.point.clone().addScaledVector(n, 0.008))); ekran.lookAt(h.point.clone().addScaledVector(n, 1));
+    ek = {p:ekran.position.toArray(), q:ekran.quaternion.toArray(), s:ek?.s || 0.6}; try{ localStorage.setItem('ekran:'+window.bikeKey, JSON.stringify(ek)); }catch(e){} koy = false; msg('Gösterge yerleşti.'); };
+  el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', e => pts.delete(e.pointerId));
+  const dug = (ad, fn) => { const d = document.createElement('button'); d.textContent = ad; d.onclick = fn; $('fbar').append(d); };
+  const boy = c => { try{ const k = 'ekran:'+window.bikeKey, v = JSON.parse(localStorage.getItem(k)); v.s *= c; ek = v; localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+  dug('Göstergeyi koy', () => { koy = true; msg('Motorun ekranına dokun.'); }); dug('−', () => boy(0.85)); dug('+', () => boy(1.18));
+  const r9 = renderer.render;
+  renderer.render = (sh,c) => {
+    if (c === camera){
+      lift.traverse(o => { const m = o.material?.map; if (m === longT || m === sqT) o.visible = window.bikeKey !== 'pack__MT2024'; });
+      if (acik()){ const t = (driving ? car : riding ? bike : rider).position, y = t.y + 0.9;
+        c.position.set(t.x + Math.sin(ay)*Math.cos(ax)*uz, y + Math.sin(ax)*uz, t.z + Math.cos(ay)*Math.cos(ax)*uz); c.lookAt(t.x, y, t.z); c.updateMatrixWorld(); }
+    }
+    r9.call(renderer, sh, c);
+  };
+  let gazdi = false, vites = 0;
+  setInterval(() => {
+    const gaz = !!held.gas, v = gearOf(Math.abs(speed), window.topSpeed || 52).g;
+    if (riding && window.bikeKey === 'pack__MT2024' && audio && gurultu){
+      if (gazdi && !gaz && speed > 8) for (let n=0, a=0.04; n<6; n++){ patla(0.3+Math.random()*0.4, a); a += 0.05+Math.random()*0.08; }
+      if (gaz && v > vites) patla(0.8, 0.01);
+    }
+    gazdi = gaz; vites = v;
+  }, 80);
+}
 </script>
 </body>
 </html>
