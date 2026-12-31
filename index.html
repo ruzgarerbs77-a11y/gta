@@ -43,6 +43,15 @@ details input[type=range]{width:100%}details label{display:block}
 #brand a{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:12px;color:#fff;font-weight:700;text-decoration:none;background:linear-gradient(45deg,#f58529,#dd2a7b,#8134af,#515bd4)}
 @keyframes rgb{to{background-position:200% 0}}
 </style>
+<script>
+(() => { const g = []; const yaz = m => { if (g.length > 3 || g.includes(m)) return; g.push(m); let d = document.getElementById('hata');
+  if (!d){ d = document.createElement('div'); d.id = 'hata'; d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:24px;z-index:99999;background:#7f1d1d;color:#fff;font:12px monospace;padding:6px;pointer-events:none;white-space:pre-wrap'; document.documentElement.append(d); }
+  d.textContent = 'HATA:\n' + g.join('\n'); };
+  addEventListener('error', e => yaz(e.message ? e.message + ' @' + e.lineno : 'Yüklenemedi: ' + (e.target?.src || e.target?.href || '?')), true);
+  addEventListener('unhandledrejection', e => yaz(String(e.reason?.stack || e.reason).slice(0,200)));
+  window.hataYaz = e => yaz(String(e?.message || e) + ' ' + String(e?.stack || '').split('\n').slice(0,2).join(' ').slice(0,160));
+})();
+</script>
 <script type="importmap">
 {"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -351,11 +360,11 @@ function build(){
   };
   if (window.bikeKey === 'pack__MT2024'){
     const m = model.getObjectByName('skel_High_0_20');
-    if (m){ const q = m.getWorldQuaternion(new THREE.Quaternion()), n = V(0,-0.75,0.65).applyQuaternion(q).normalize(), u = V(0,0.65,0.75).applyQuaternion(q).normalize(), x = V().crossVectors(u,n);
+    if (m) try{ const q = m.getWorldQuaternion(new THREE.Quaternion()), n = V(0,-0.75,0.65).applyQuaternion(q).normalize(), u = V(0,0.65,0.75).applyQuaternion(q).normalize(), x = V().crossVectors(u,n);
       const a = m.geometry.attributes.position, pts = Array.from({length:a.count}, (_,i) => V().fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld));
       const orta = e => { const d = pts.map(p => p.dot(e)); let lo = Infinity, hi = -Infinity; d.forEach(v => { lo = Math.min(lo,v); hi = Math.max(hi,v); }); return {c:(lo+hi)/2, hi, w:hi-lo}; };
       const X = orta(x), U = orta(u), N = orta(n);
-      body.userData.dash = {p:x.clone().multiplyScalar(X.c).addScaledVector(u,U.c).addScaledVector(n,N.hi+0.006), q:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,u,n)), s:X.w/0.2}; }
+      body.userData.dash = {p:x.clone().multiplyScalar(X.c).addScaledVector(u,U.c).addScaledVector(n,N.hi+0.006), q:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,u,n)), s:X.w/0.2}; }catch(e){ window.hataYaz(e); }
   }
   applySkin(cut ? cut.body : meshes, +$('len').value, holder, !!cut);
   pegs.forEach((peg,i) => {
@@ -4347,7 +4356,7 @@ function ucSes(acik, rpm, gaz){
 }
 function motorSesi(dt){
   if (!audio) return;
-  if (audio.state !== 'running') return void audio.resume();
+  if (audio.state !== 'running') return void audio.resume().catch(() => {});
   if (!(riding && window.bikeKey === 'pack__MT2024')) ucSes(false);
   const ad = driving ? carSpec().ses : riding ? BIKESES[window.bikeKey] : null;   // Volta elektrikli: kendi sesi
   if (!ad){ motor?.out.gain.setTargetAtTime(0, audio.currentTime, 0.08); turbo?.g.gain.setTargetAtTime(0, audio.currentTime, 0.05); return; }
@@ -4425,8 +4434,9 @@ const ciz10 = renderer.render;
 renderer.render = (s,c) => {
   if (c === camera){
     const now = performance.now(), dt = Math.min((now-once)/1000, 0.1); once = now;
-    if (!$('giris')){ saatStep(dt); isStep(dt); }
-    tramStep(dt); motorSesi(dt); duman(dt);
+    try{ if (!$('giris')){ saatStep(dt); isStep(dt); }
+      tramStep(dt); duman(dt); }catch(e){ window.hataYaz(e); }
+    try{ motorSesi(dt); }catch(e){ window.hataYaz(e); }
   }
   ciz10(s,c);
 };
@@ -4994,7 +5004,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 15'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 16'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
