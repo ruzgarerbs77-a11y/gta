@@ -87,7 +87,7 @@ details input[type=range]{width:100%}details label{display:block}
 <div id="speed" hidden><span id="kmh">0</span><small>km/sa</small><b id="vites">N</b><div id="bar2"><i id="fill"></i></div></div>
 <div id="left" hidden><button id="goL">◀</button><button id="goR">▶</button></div>
 <div id="pedals" hidden><button id="brake">Fren</button><button id="gas">Gaz</button><button id="hand">El freni</button></div>
-<div id="btns"><button id="wheelie" hidden>Tek teker</button><button id="mount">Bin</button></div>
+<div id="btns"><button id="clutch" hidden>Debriyaj</button><button id="wheelie" hidden>Tek teker</button><button id="mount">Bin</button></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -713,7 +713,7 @@ $('joy').onpointerdown = e => { joyId = e.pointerId; $('joy').setPointerCapture(
 $('joy').onpointermove = e => e.pointerId === joyId && moveJoy(e);
 $('joy').onpointerup = $('joy').onpointercancel = () => { joyId = null; jx = jy = 0; $('knob').style.transform = ''; };
 const held = {};
-for (const id of ['wheelie','goL','goR','gas','brake','hand']){
+for (const id of ['clutch','wheelie','goL','goR','gas','brake','hand']){
   const b = $(id);
   b.onpointerdown = e => { b.setPointerCapture(e.pointerId); held[id] = true; };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held[id] = false;
@@ -723,7 +723,7 @@ for (const id of ['wheelie','goL','goR','gas','brake','hand']){
 }
 // takılı kalan tuşları bırak
 for (const ev of ['touchend','touchcancel']) addEventListener(ev, e => { const t = [...e.touches].map(x => x.target);
-  for (const id of ['goL','goR','gas','brake','hand']) if (!t.some(n => $(id).contains(n))) held[id] = false; });
+  for (const id of ['clutch','goL','goR','gas','brake','hand']) if (!t.some(n => $(id).contains(n))) held[id] = false; });
 function setMode(){
   const on = riding || driving;
   ['speed','left','pedals'].forEach(id => $(id).hidden = !on);
@@ -1755,7 +1755,7 @@ addEventListener('pointerup', () => { if (!audio){ audio = new AudioContext(); [
 $('horn').onclick = () => { if (audio) tone('square',420,0.08)[0].stop(audio.currentTime+0.35); };
 
 // ---------- Buton yerleri ----------
-const MOVABLE = ['joy','goL','goR','gas','brake','hand','wheelie','mount','speed','gear','hud'];
+const MOVABLE = ['joy','goL','goR','gas','brake','hand','wheelie','mount','speed','gear','hud','clutch'];
 let editing = false, drag = null;
 function place(id,x,y){ Object.assign($(id).style, {position:'fixed', left:x*innerWidth+'px', top:y*innerHeight+'px', right:'auto', bottom:'auto', transform:'none'}); }
 let spots = {}; try{ spots = JSON.parse(localStorage.getItem('spots2')) || {}; }catch(e){}
@@ -1842,7 +1842,7 @@ function wheelieStep(dt){
   if (!riding) wheelie = wv = 0;
   // Binici: yüklenirken öne abanır, kaldırırken geriye asılır
   riderLean = damp(riderLean, loading ? 0.45 : want ? (wheelie < 0.3 ? -0.2 : 0.32) : 0, 9, dt);
-  const gearNow = !riding || window.noGear || Math.abs(speed) < 0.6 ? 0 : gearOf(speed, window.topSpeed || 52).g + 1;
+  const gearNow = !riding || window.noGear || /xmax/.test(window.bikeKey) || Math.abs(speed) < 0.6 ? 0 : gearOf(speed, window.topSpeed || 52).g + 1;
   if (gearNow !== lastGear){ shiftDir = gearNow > lastGear ? 1 : -1; shiftT = 0; lastGear = gearNow; }
   shiftT += dt;
   const pull = riding && (loading || shiftT < 0.3 || (held.gas && Math.abs(speed) < 3));
@@ -1957,13 +1957,13 @@ function crashStep(dt){
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  const gas = riding ? (held.gas ? 1 : 0) - (held.brake ? 1 : 0) : 0;
+  const gas = riding ? (held.gas && !held.clutch ? 1 : 0) - (held.brake ? 1 : 0) : 0;
   const turn = riding ? (held.goR ? 1 : 0) - (held.goL ? 1 : 0) : 0;
 
   // Gaz açınca arka lastik patinaj çeker ve kayar (hız arttıkça tutunur)
-  const stand = riding && held.gas && held.brake && Math.abs(speed) < 2; // fren + gaz: olduğu yerde lastik sarma
+  const stand = riding && !held.clutch && held.gas && held.brake && Math.abs(speed) < 2; // fren + gaz: olduğu yerde lastik sarma
   let want = 0;
-  if (riding && held.gas && !held.wheelie && wheelie < 0.15 && speed > -0.5)
+  if (riding && held.gas && !held.clutch && !held.wheelie && wheelie < 0.15 && speed > -0.5)
     want = stand ? 1 : held.brake ? 0 : Math.max(1 - speed/9, turn && speed < 14 ? 0.35 : 0, (1-GRIP)*(turn ? 1.2 : 0.6));
   slip = riding ? damp(slip, clamp(want,0,1), want > slip ? 9 : 4, dt) : 0;
   if (stand) speed *= Math.exp(-12*dt);
@@ -2050,7 +2050,7 @@ renderer.setAnimationLoop(() => {
   $('kmh').textContent = Math.round(Math.abs(v)*3.6);
   const top = driving ? carSpec().top/3.6 : window.topSpeed || 52;
   $('fill').style.width = Math.min(100, Math.abs(v)/top*100) + '%';
-  $('vites').textContent = Math.abs(v) < 0.5 ? 'N (boş)' : v < 0 ? 'R (geri)' : (gearOf(v, top).g + 1) + '. vites';
+  $('vites').textContent = riding && /xmax/.test(window.bikeKey) ? 'Otomatik' : Math.abs(v) < 0.5 ? 'N (boş)' : v < 0 ? 'R (geri)' : (gearOf(v, top).g + 1) + '. vites';
   if (riding && clutch > 0.5) $('vites').textContent += ' · debriyaj';
   if (engine){
     const {g:gear, rev} = gearOf(v, top);
@@ -3051,7 +3051,7 @@ function setWay(q){
 function openMap(on){
   mapOpen = on; ui3.hidden = !on;
   document.querySelectorAll('#tools,#mini,#joy,#left,#pedals,#btns,#speed,#top,#hud,#horn,#trickB').forEach(e => e.style.visibility = on ? 'hidden' : '');
-  ['goL','goR','gas','brake','hand','wheelie','mount'].forEach(id => $(id).style.visibility = on ? 'hidden' : '');
+  ['goL','goR','gas','brake','hand','wheelie','mount','clutch'].forEach(id => $(id).style.visibility = on ? 'hidden' : '');
   Object.keys(held).forEach(k => held[k] = false); $('panel').hidden = true;
   if (!on) return;
   map3 ??= buildMap3();
@@ -4327,12 +4327,13 @@ function motorSesi(dt){
   let hedef = v < 0.6 ? (gaz ? 0.75 : 0) : 0.16 + rev*0.72 + vites*0.02 + (gaz ? 0.05 : -0.08);
   if (riding && slip > 0.3) hedef = 0.95;
   if (riding && clutch > 0.5 && gaz) hedef = 0.85;
+  const kesici = riding && held.clutch && gaz; if (riding && held.clutch) hedef = gaz ? (Math.floor(performance.now()/70)%2 ? 1 : 0.86) : 0.05;
   hedef = clamp(hedef, 0, 1);
   rpmS = damp(rpmS, hedef, hedef > rpmS ? 6 : 4, dt);
   const P = motor.P, f = P.f0*Math.pow(P.f1/P.f0, rpmS), t = audio.currentTime;
   motor.kat.forEach(k => { const uzak = Math.abs(Math.log(f/k.f))/(0.5*Math.log(P.f1/P.f0)); k.g.gain.setTargetAtTime(Math.max(0, 1-uzak), t, 0.04); k.src.playbackRate.setTargetAtTime(f/k.f, t, 0.035); });
   motor.lp.frequency.setTargetAtTime(P.lp[0] + (P.lp[1]-P.lp[0])*rpmS*(gaz ? 1 : 0.45), t, 0.06);
-  motor.out.gain.setTargetAtTime(P.g*(gaz ? 0.55 : 0.28)*(0.75 + 0.25*rpmS), t, 0.06);
+  motor.out.gain.setTargetAtTime(P.g*(gaz ? 0.55 : 0.28)*(0.75 + 0.25*rpmS)*(kesici && Math.floor(performance.now()/70)%2 === 0 ? 0.3 : 1), t, kesici ? 0.008 : 0.06);
   // Yazılımlı Polo: gazı kesince ve vites atınca patlatır, turbo ıslığı
   if (ad === 'polo'){
     if (!turbo) turboKur();
@@ -4956,7 +4957,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 14'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 15'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5018,6 +5019,7 @@ setInterval(() => {
   for (const [o,c] of sc.os) o.frequency.setTargetAtTime((55 + dev*230)*c, t, 0.05);
   sc.f.frequency.setTargetAtTime(500 + dev*1800 + (gaz ? 900 : 0), t, 0.05);
   sc.g.gain.setTargetAtTime(var_ ? (gaz ? 0.16 : 0.08) : 0, t, 0.05);
+  if (var_ && held.clutch){ const kes = Math.floor(performance.now()/70)%2; for (const [o,c] of sc.os) o.frequency.setTargetAtTime((gaz ? (kes ? 290 : 250) : 58)*c, t, 0.02); sc.f.frequency.setTargetAtTime(gaz ? 3200 : 500, t, 0.02); sc.g.gain.setTargetAtTime(gaz ? (kes ? 0.18 : 0.04) : 0.08, t, 0.008); }
   if (var_ && scGaz && !gaz && v > 40 && window.gurultu) for (let n=0;n<4;n++) window.patla?.(0.35, 0.05+n*0.09);
   scGaz = gaz;
   if (window.cikis) window.cikis.gain.value = var_ ? 0 : 1;
@@ -5321,6 +5323,22 @@ setInterval(() => {
   if ($('info').textContent.includes('parça seç')) $('info').textContent = 'Hazır';
   if (/xmax/.test(window.bikeKey)) bike.traverse(m => { if (m.isMesh && !m.userData.boyali && m.material.map && m.geometry.attributes.position.count > 3000){ m.userData.boyali = 1; m.material = m.material.clone(); m.material.color.set(0x55555c); m.material.roughness = 0.28; m.material.metalness = 0.45; } });
 }, 800);
+
+// ---------- Debriyaj: gazı kökle, bırak, ön kalksın ----------
+{
+  document.head.insertAdjacentHTML('beforeend', '<style>#clutch{position:fixed;right:270px;bottom:calc(116px + env(safe-area-inset-bottom));width:110px;height:48px;z-index:5;border:2px solid #38bdf8;border-radius:12px;background:#14161ccc;color:#fff;font:bold 13px system-ui;touch-action:none}#clutch[hidden]{display:none}body.nohud #clutch{opacity:.6}</style>');
+  if (spots.clutch) place('clutch', ...spots.clutch);
+  let onceki = false, sarj = 0, gazsiz = 0, debriyajla = false;
+  setInterval(() => {
+    const vitesli = riding && !/xmax|volta/.test(window.bikeKey);
+    $('clutch').hidden = !vitesli && !editing;
+    if (!vitesli){ held.clutch = false; onceki = debriyajla = false; sarj = 0; return; }
+    if (held.clutch) sarj = held.gas ? sarj + 0.03 : 0;
+    else if (onceki && held.gas && sarj > 0.25){ held.wheelie = true; debriyajla = true; gazsiz = 0; speed = Math.max(speed, 5.5); wv += 2.2; sarj = 0; }
+    onceki = !!held.clutch;
+    if (debriyajla){ gazsiz = held.gas ? 0 : gazsiz + 0.03; if (!held.wheelie || gazsiz > 1.2){ held.wheelie = false; debriyajla = false; } }
+  }, 30);
+}
 </script>
 </body>
 </html>
