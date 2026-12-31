@@ -357,7 +357,7 @@ function build(){
   });
   const front = cut ? cut.front : group(chosen('front'), 'on'), rear = cut ? cut.rear : group(chosen('rear'), 'arka');
   wheels = [front, rear].filter(Boolean);
-  if (['mt09suikast','maxi'].includes(window.bikeKey)) wheels = ['on_teker','arka_teker'].map(n => { const m = bike.getObjectByName(n); if (!m) return null; if (m.parent.userData.pivot) return m.parent;
+  if (['mt09suikast','xmax-compressed-compressed'].includes(window.bikeKey)) wheels = ['on_teker','arka_teker'].map(n => { const m = bike.getObjectByName(n); if (!m) return null; if (m.parent.userData.pivot) return m.parent;
     bike.updateMatrixWorld(true); const p = new THREE.Group(); p.userData.pivot = 1; p.position.copy(body.worldToLocal(new THREE.Box3().setFromObject(m).getCenter(V()))); body.add(p); p.updateMatrixWorld(true); p.attach(m); return p; }).filter(Boolean);
   rearZ = rear ? rear.position.z : -(+$('len').value)*0.35;
 
@@ -651,7 +651,7 @@ function applySkin(meshes, len, holder, whole){
     list = meshes.map((_,i) => i).filter(i => /govde|paint|body|tank|fairing|fender|cowl|cover|kaporta/.test(names[i]) && !skipSet.has(i));
     if (!list.length){ const bar = new Set(chosen('bar')); list = meshes.map((_,i) => i).filter(i => !skipSet.has(i) && !bar.has(i) && !/glass|light|lamp|seat|engine|exhaust|chain/.test(names[i]) && new THREE.Box3().setFromObject(meshes[i]).getCenter(V()).y > H*0.5); }
   }
-  const label = {maxi:'Maxi Suikast', mt09suikast:'MT-09 Suikast', mt25:'MT-25', mt07:'MT-07', 'suziki-v2':'GSX-R', 'motorcycle_yamaha_-_mt_07_2024':'MT-07', 'ImageToStl.com_mt09':'MT-09', 'modifiyeli_cg 2':'CG 125'}[window.bikeKey] || 'RÜZGAR';
+  const label = {'xmax-compressed-compressed':'XMAX Suikast', mt09suikast:'MT-09 Suikast', mt25:'MT-25', mt07:'MT-07', 'suziki-v2':'GSX-R', 'motorcycle_yamaha_-_mt_07_2024':'MT-07', 'ImageToStl.com_mt09':'MT-09', 'modifiyeli_cg 2':'CG 125'}[window.bikeKey] || 'RÜZGAR';
   const mat = new THREE.MeshStandardMaterial({map:skinTex(skin,label), metalness:0.35, roughness:0.28, side:THREE.DoubleSide});
   const v = V();
   list.forEach(i => {
@@ -666,14 +666,14 @@ function applySkin(meshes, len, holder, whole){
     g.setAttribute('uv', new THREE.BufferAttribute(uv,2)); g.clearGroups(); m.geometry = g; m.material = mat;
   });
 }
-async function setModel(gltf){ if (window.bikeKey === 'mt09suikast') suikastKes(gltf.scene || gltf);
+async function setModel(gltf){ if (['mt09suikast','xmax-compressed-compressed'].includes(window.bikeKey)) suikastKes(gltf.scene || gltf);
   if (window.bikeKey === MT09) prepareMT09(gltf); else await realColors(gltf);
   source = gltf.scene;
   let saved = null, saved_ = null;
   try{ saved = JSON.parse(localStorage.getItem(window.bikeKey)); }catch(e){}
   const size = new THREE.Box3().setFromObject(source).getSize(V());
   // Her motorun burnu farklı yöne bakıyor, doğru açı burada
-  const FRONT = {maxi:-Math.PI/2, mt09suikast:-Math.PI/2, 'modifiyeli_cg 2':Math.PI, mt25:0, mt07:-Math.PI/2, 'suziki-v2':Math.PI, 'motorcycle_yamaha_-_mt_07_2024':Math.PI/2, 'ImageToStl.com_mt09':-Math.PI/2};
+  const FRONT = {'xmax-compressed-compressed':-Math.PI/2, mt09suikast:-Math.PI/2, 'modifiyeli_cg 2':Math.PI, mt25:0, mt07:-Math.PI/2, 'suziki-v2':Math.PI, 'motorcycle_yamaha_-_mt_07_2024':Math.PI/2, 'ImageToStl.com_mt09':-Math.PI/2};
   const fresh = saved?.v === 3;
   yaw = (fresh ? saved.yaw : FRONT[window.bikeKey]) ?? (size.x > size.z ? Math.PI/2 : 0);
   $('len').value = fresh ? saved.len : 1.75;
@@ -2064,7 +2064,7 @@ renderer.setAnimationLoop(() => {
   head.visible = chest.visible = !(first && !driving);
   if (first){
     let eye;
-    if (driving){ const L = num('clen'); car.updateWorldMatrix(true,false); eye = car.localToWorld(V(num('eyeX')*L, num('eyeY')*L - carDrop(), num('eyeZ')*L)); }
+    if (driving){ const L = num('clen'); car.updateWorldMatrix(true,false); eye = car.localToWorld(V(num('eyeX')*L, num('eyeY')*L - carDrop(), num('eyeZ')*L)); if (/bmw_m5/.test(carSource?.userData.file)) eye = car.localToWorld(V(0,1.85,0.1)); }
     else if (riding){
       // Göz motora sabitlenir: titremez, ayar çubukları çalışır
       const k = riderScale(), l = num('len'), tk = window.trick || 0;
@@ -2188,7 +2188,7 @@ function findPanes(){
 }
 
 // Arabalar menüsü (car.glb, varsa car2.glb, car3.glb)
-const BIKES = ['maxi','mt09suikast','modifiyeli_cg 2','ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024'];
+const BIKES = ['xmax-compressed-compressed','mt09suikast','modifiyeli_cg 2','ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024'];
 const CARS = ['car.glb','toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','tofas_dogan_slx_beyaz.glb','2011_volkswagen_polo_gti.glb','2013_bmw_m5_f10.glb'];
 const NICE = {'2013_bmw_m5_f10':'BMW M5 F10', 'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
 const savedYaw = name => { const v = get('yaw:'+name); return v === null ? null : +v; };
@@ -2205,6 +2205,7 @@ const loadCar = file => carCache[file] ??= loader.loadAsync(encodeURIComponent(f
 function use(m, color){
   const src = models[m];
   if (src !== carSource){
+    if (/bmw_m5/.test(src.userData.file)) bmwKes(src);
     carSource = src; const s = new THREE.Box3().setFromObject(src).getSize(V()); cyaw = savedYaw(src.userData.file || src.userData.name) ?? (s.x > s.z ? Math.PI/2 : 0);
     $('cpaint').replaceChildren(...meshList(src).map((o,i) => new Option(o.name || 'parça '+i, i)));
     $('wheel').replaceChildren(...meshList(src).map((o,i) => new Option(o.name || 'parça '+i, i, false, /steer|direksiyon|volant/i.test(o.name))));
@@ -2708,7 +2709,7 @@ setInterval(async () => {
 window.ezanSus = () => { window.ezanSon = G.gun+':'+Math.floor(G.dk/60)%24; try{ ezan?.src.stop(); }catch(e){} ezan = null; };
 // ===== MOTOR PAKETİ =====
 {
-const KMH = {maxi:200, mt09suikast:270, 'modifiyeli_cg 2':150, mt25:190, mt07:240, 'suziki-v2':300, 'motorcycle_yamaha_-_mt_07_2024':240, 'ImageToStl.com_mt09':280};
+const KMH = {'xmax-compressed-compressed':200, mt09suikast:270, 'modifiyeli_cg 2':150, mt25:190, mt07:240, 'suziki-v2':300, 'motorcycle_yamaha_-_mt_07_2024':240, 'ImageToStl.com_mt09':280};
 const oldBuild = build;
 build = () => { oldBuild(); window.topSpeed = (KMH[window.bikeKey] || 190)/3.6; };
 
@@ -4243,7 +4244,7 @@ function isStep(dt){
 }
 
 // ---------- Kilitli araçlar ----------
-const FIYAT = {maxi:0, mt09suikast:0, '2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
+const FIYAT = {'xmax-compressed-compressed':0, mt09suikast:0, '2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
   tofas_dogan_slx_beyaz:12000, car:22000, toyota_corola:28000, '2025_ford_transit_courier_trend_1.5':32000, '2011_volkswagen_polo_gti':40000};
 window.owns = k => G.kurucu || !FIYAT[k] || G.acik.includes(k);
 function kilitle(){
@@ -4418,7 +4419,7 @@ function birlestir(kok, h){
   grup.forEach(({m,l}) => { const mesh = new THREE.Mesh(sadelestir(mergeGeometries(l), h, !m.map), m); mesh.layers.enable(1); kok.add(mesh); });
 }
 if (!MAP){ birlestir(shore, 0.35); view.children.forEach(o => { if (o !== shore && o.isGroup) birlestir(o, 2.2); }); }
-else { sea.visible = false; view.visible = false; MAP.manzara(); if (window.boat) window.boat.yacht.visible = false;
+else { sea.visible = false; view.visible = false; if (MAPID !== 'otoban') MAP.manzara(); if (window.boat) window.boat.yacht.visible = false;
   for (const id of ['yat','bMap']) { const b = $(id); if (b) b.style.display = 'none'; } }
 
 // ---------- Ayarların en altı: grafik ve kod ----------
@@ -4955,7 +4956,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 11'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 13'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5077,11 +5078,11 @@ $('rkap').onclick = () => rp.hidden = true;
 $('ryan').onclick = () => { kur(); yanki.gain.value = yanki.gain.value ? 0 : 0.7; $('ryan').textContent = yanki.gain.value ? 'Yankı açık' : 'Yankı'; };
 $('rsek').oninput = () => { if (muzik.duration) muzik.currentTime = $('rsek').value/1000*muzik.duration; };
 setInterval(() => {
-  radyo.hidden = !driving; $('lamp').style.display = driving ? 'none' : '';
-  if (!driving){ rp.hidden = true; muzik.pause(); return; }
+  radyo.hidden = !(driving || riding); $('lamp').style.display = driving ? 'none' : '';
+  if (!driving && !riding){ rp.hidden = true; muzik.pause(); return; }
   $('rsure').textContent = sure(muzik.currentTime)+' / '+sure(muzik.duration);
   if (muzik.duration) $('rsek').value = muzik.currentTime/muzik.duration*1000;
-  if (rses) rses.gain.value = camera.position.distanceTo(car.position) < 3 ? 1 : 0.45;
+  if (rses) rses.gain.value = riding || camera.position.distanceTo(car.position) < 3 ? 1 : 0.45;
 }, 300);
 // ---------- BMW 1. şahıs: tavan kamerası ----------
 const r7 = renderer.render;
@@ -5114,21 +5115,41 @@ function renkli(c){ return (renkli.m ||= {})[c] ||= new THREE.MeshLambertMateria
 function yalovaBlok(B, rnd, i, j, apartman){
   const k = (c,x,y,z,w,h,d,kati) => { B.add(BOX,renkli(c),x,y,z,w,h,d); if (kati) B.solid(x,z,w,d); };
   if (i < -2 || i >= 7 || j < -4 || j >= 4) return;
-  for (let t=6;t<60;t+=4){ k(0xeab308,0,0.09,t,0.15,0.02,2); k(0xeab308,t,0.09,0,2,0.02,0.15); }
+  const servi = (x,z) => B.add(new THREE.ConeGeometry(1.1,9,8),renkli(0x1f4d2b),x,4.8,z,1,1,1);
+  // desenli kaldırım: açık taş üstünde koyu kareler
+  if (i >= -1) for (let t=8;t<56;t+=6){ for (const [x,z] of [[t,5],[5,t]]){ k(0xd6d3cc,x,0.07,z,3,0.02,3); k(0x4b4f56,x,0.09,z,1.8,0.02,1.8); k(0xd6d3cc,x,0.11,z,0.8,0.02,0.8); } }
   const SOKAK = ['Aydoğan Cd.','Millet Cd.','Koca Çayır 1. Sk.','Koca Çayır 2. Sk.','İsmail Toker Cd.','Fırat Sk.','Nar Sk.'][j+3];
   if (SOKAK && i >= -1){ k(0x555555,6,1.5,5,0.15,3,0.15); B.sign(SOKAK,'#1d4ed8',6,3.1,5,0,4,0.6); }
-  if (i === -2){ k(0x2b7a99,30,0.1,30,22,0.05,60); for (const x of [18,42]) k(0x9ca3af,x,0.6,30,0.8,1.2,60,true); return; }
-  const bina = (ad,renk,w,h,d,tabela) => { k(renk,30,h/2,30,w,h,d,true); k(0xb45309,30,h+0.3,30,w+1,0.6,d+1); B.sign(ad,tabela,30,h-1,30-d/2-0.15,Math.PI,Math.min(w-2,18),1.6); for (let x=-w/2+3;x<w/2-1;x+=4) k(0x1e3a5f,30+x,1.6,30-d/2-0.05,2,2,0.1); };
+  if (i === -1) B.sign('Ziver Tüzel Cd.','#1d4ed8',6,3.8,5,Math.PI/2,4,0.6);
+  if (i === -2){ // dere, korkuluk, taş duvar, kemerli spor salonu
+    k(0x6b6a3a,34,0.08,30,18,0.04,60); k(0xc9b48a,45,0.12,30,4,0.05,60); k(0x8d877b,23,0.8,30,1,1.6,60,true);
+    for (const y of [0.55,1.1]) k(0x15171a,50,y,30,0.12,0.1,60); for (let z=1;z<60;z+=2) k(0x15171a,50,0.6,z,0.1,1.2,0.1); B.solid(50,30,0.4,60);
+    for (let z=8;z<60;z+=16){ k(0x15171a,52,1.8,z,0.15,3.6,0.15); B.add(new THREE.SphereGeometry(1.3,8,6),renkli(0x6b2737),53,3.2,z+7,1,1,1); }
+    if (j === -1){ const kemer = new THREE.CylinderGeometry(1,1,1,20,1,false,Math.PI/2,Math.PI).rotateX(Math.PI/2); B.add(kemer,renkli(0xf5f5f4),6,0,30,14,11,52); for (let z=8;z<56;z+=12) B.add(kemer,renkli(0xc2562d),6,0,z,14.2,11.2,2); }
+    return; }
+  const duvar = (kapi) => { for (const [x,z,w,d] of [[30,52,44,0.6],[8,30,0.6,44],[52,30,0.6,44],[17,8,18,0.6],[43,8,18,0.6]]){ k(0xb8a283,x,0.7,z,w,1.4,d,true); for (let t=-Math.max(w,d)/2; t<=Math.max(w,d)/2; t+=1.5) k(0x111111,x+(w>d?t:0),2,z+(w>d?0:t),0.1,1.3,0.1); k(0x111111,x,2.6,z,w>d?w:0.12,0.1,w>d?0.12:d); }
+    for (let t=26;t<=34;t+=0.8) k(kapi,t,1.3,8,0.12,2.6,0.12); k(kapi,30,2.6,8,8.2,0.15,0.15); B.solid(30,8,8,0.6); };
+  const cop = () => { k(0x8b9096,42,0.8,5.8,2.2,1.3,1.2,true); B.sign('YALOVA BELEDİYESİ','#475569',42,0.9,5.1,Math.PI,2,0.3); };
+  const ev = (govde,cizgi,balkon,x,z,on) => { k(govde,x,6,z,13,12,13,true); k(cizgi,x,4,z,13.2,0.35,13.2); k(0x9a3f2b,x,12.3,z,14.5,0.6,14.5);
+    for (const y of [2,5.5,9]) for (const dx of [-3.5,2.5]){ k(0xffffff,x+dx,y,z+on*6.55,2.5,2,0.1); k(0x3b2a24,x+dx,y,z+on*6.62,2,1.6,0.1); if (dx < 0){ k(balkon,x+dx,y-1,z+on*7.2,3.6,0.9,1.4); } } };
   const yer_ = i+','+j;
-  if (yer_ === '2,1'){ bina('DERE MAHALLESİ CAMİİ',0xe7e2d3,18,7,18,'#166534'); B.add(new THREE.SphereGeometry(6,20,10,0,7,0,1.57),renkli(0x6b7c8c),30,7.5,30,1,1,1); k(0xe7e2d3,45,12,30,2,24,2,true); B.add(new THREE.ConeGeometry(1.5,4,12),renkli(0x6b7c8c),45,26,30,1,1,1); }
-  else if (yer_ === '3,2') bina('ŞABAN TEMÜGE OKULU',0xf3d9a4,42,10,20,'#7c2d12');
-  else if (yer_ === '4,0') bina('BİM',0xf1f5f9,20,5,16,'#dc2626');
-  else if (yer_ === '1,1') bina('ŞOK',0xfacc15,20,5,16,'#ca8a04');
-  else if (yer_ === '0,-1') bina('KIRMIZI EV',0xb91c1c,16,9,14,'#450a0a');
-  else if (yer_ === '0,2'){ k(0x15803d,30,0.1,30,44,0.05,28); for (const x of [8.5,30,51.5]) k(0xffffff,x,0.14,30,0.2,0.02,28);
-    for (const z of [15,45]) k(0x374151,30,1.8,z,44,3.6,0.15,true); for (const x of [8,52]){ k(0x374151,x,1.8,20,0.15,3.6,10,true); k(0x374151,x,1.8,40,0.15,3.6,10,true); k(0xffffff,x,2.1,30,0.2,0.2,6); }
-    B.sign('HALI SAHA','#166534',30,4.2,14.8,Math.PI,10,1.2); }
-  else for (let n=0;n<4;n++) apartman(B, rnd, 15+(n%2)*30, 15+Math.floor(n/2)*30, n < 2 ? Math.PI : 0, 14);
+  if (yer_ === '2,-2'){ duvar(0x111111); cop(); k(0xf1ead8,30,4.5,36,34,9,14,true); k(0xa8452f,30,9.4,36,36,0.9,16); k(0xf1ead8,44,2,20,10,4,14,true); k(0xd9c9a3,44,4.2,20,11,0.4,15);
+    for (let x=17;x<=43;x+=4) for (const y of [2.5,6]) k(0x1e3a5f,x,y,28.9,1.8,2,0.1); for (const y of [2.8,6.4]) B.add(new THREE.CircleGeometry(1.5,20),renkli(0x1e3a5f),13.5,y,28.85,1,1,1);
+    B.sign('ŞABAN TEMUGE MESLEK LİSESİ','#1e3a8a',30,8.4,28.8,Math.PI,18,1.3); B.sign('OKUL BÖLGESİ 30','#eab308',48,2.4,5,Math.PI,2.6,0.9); for (let z=12;z<50;z+=5){ servi(11,z); servi(49,z); }
+    k(0xc7c2b8,30,0.08,20,18,0.02,20); for (const x of [14,24]){ k(0x777777,x,1.8,15,0.2,3.6,0.2); k(0xffffff,x,3.6,15,1.8,1.2,0.1); } }
+  else if (yer_ === '2,1'){ k(0xf4f1e8,26,2.5,30,18,5,14,true); k(0x9a4a32,26,5.4,30,20,0.8,16); k(0xf4f1e8,42,3.5,30,9,7,10,true); k(0x9a4a32,42,7.3,30,10,0.6,11); for (const x of [20,26,32,42]) k(0x1d4e89,x,2.5,22.9,1.8,2.2,0.2);
+    k(0xe7e2d3,14,9,42,1.6,18,1.6,true); k(0x9ca3af,14,14,42,2.8,0.5,2.8); B.add(new THREE.ConeGeometry(1.2,4,12),renkli(0x6b7c8c),14,20,42,1,1,1); B.sign('DERE MAHALLESİ CAMİİ','#166534',26,4,22.8,Math.PI,12,1); duvar(0x1f2937); }
+  else if (yer_ === '0,1' || yer_ === '1,1'){ const top = yer_ === '0,1'; k(top ? 0x2f8f3a : 0xb4534b,30,0.1,32,40,0.05,26);
+    for (const x of [11,30,49]) k(0xffffff,x,0.14,32,0.2,0.02,25); for (const z of [19.5,44.5]) k(0xffffff,30,0.14,z,38,0.02,0.2);
+    for (let x=10;x<=50;x+=4) for (const z of [18,46]) k(0x1f5132,x,2.2,z,0.18,4.4,0.18); for (let z=18;z<=46;z+=4) for (const x of [10,50]) k(0x1f5132,x,2.2,z,0.18,4.4,0.18);
+    for (const y of [1.2,2.6,4.3]){ for (const z of [18,46]) k(0x1f5132,30,y,z,40,0.06,0.06); for (const x of [10,50]) k(0x1f5132,x,y,32,0.06,0.06,28); }
+    for (const [x,z,w,d] of [[30,46,40,0.3],[10,32,0.3,28],[50,32,0.3,28]]) B.solid(x,z,w,d);
+    for (const x of [12,48]) if (top){ for (const z of [29,35]) k(0xffffff,x,1.2,z,0.2,2.4,0.2); k(0xffffff,x,2.4,32,0.2,0.2,6.2); } else { k(0x999999,x,1.8,32,0.25,3.6,0.25); k(0xffffff,x,3.6,32,0.15,1.3,2); }
+    B.sign(top ? 'HALI SAHA' : 'BASKET SAHASI','#166534',30,5,18,Math.PI,9,1); }
+  else if (yer_ === '4,0' || yer_ === '1,-3'){ const bim = yer_ === '4,0'; k(0xf1f5f9,30,2.5,30,20,5,16,true); B.sign(bim ? 'BİM' : 'ŞOK',bim ? '#dc2626' : '#ca8a04',30,4,21.8,Math.PI,14,1.6); k(0x1e3a5f,30,1.4,21.9,12,2.6,0.1); }
+  else { const rk = [[0xa93f36,0xd9b99b,0xf3f0e8],[0xf0ddb8,0xf0ddb8,0xc28a4a],[0xe8e4dc,0xd9774a,0xd9774a]];
+    for (let n=0;n<4;n++){ const c = yer_ === '0,-1' ? rk[0] : rk[Math.floor(rnd()*3)]; ev(c[0],c[1],c[2],15+(n%2)*30,15+Math.floor(n/2)*30, n < 2 ? -1 : 1); }
+    cop(); if (rnd() < 0.5) for (let z=24;z<38;z+=3) servi(30,z); }
 }
 function otobanBlok(B, i, j){
   const k = (c,x,y,z,w,h,d,kati) => { B.add(BOX,renkli(c),x,y,z,w,h,d); if (kati) B.solid(x,z,w,d); };
@@ -5152,6 +5173,99 @@ if (!MAP){
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P,3));
   const isiklar = new THREE.Points(geo, new THREE.PointsMaterial({color:0xffd27a, size:1.4, fog:false})); scene.add(isiklar);
   setInterval(() => { const h = Math.floor(G.dk/60)%24; isiklar.visible = h >= 19 || h < 6; }, 1000);
+}
+
+// ---------- Otoban: trafik, polis, sonsuz yol ----------
+if (MAPID === 'otoban'){
+  const trafik = [], SERIT = [79,86,94,101];
+  const olcek = (kok, boy) => { const g = new THREE.Group(), ic = new THREE.Group(); ic.add(kok); g.add(ic);
+    let b = new THREE.Box3().setFromObject(ic), e = b.getSize(V()); if (e.x > e.z) ic.rotation.y = -Math.PI/2;
+    b = new THREE.Box3().setFromObject(ic); ic.scale.setScalar(boy/b.getSize(V()).z); b = new THREE.Box3().setFromObject(ic); const c = b.getCenter(V()); ic.position.set(-c.x,-b.min.y,-c.z); return g; };
+  loader.load('cars_kit_pack.glb', gl => {
+    gl.scene.updateMatrixWorld(true); const m = []; gl.scene.traverse(o => o.isMesh && m.push(o));
+    for (let n=0;n<14;n++){ const o = m[n % m.length], y = new THREE.Mesh(o.geometry, o.material); o.matrixWorld.decompose(y.position, y.quaternion, y.scale);
+      const a = olcek(y, 4.3); a.position.set(SERIT[n%4], 0, 40 + n*28); a.userData.hiz = 16 + (n%4)*3; scene.add(a); trafik.push(a); }
+  }, undefined, () => msg('cars_kit_pack.glb yüklenemedi.'));
+  let polis = null, kovala = 0, siren = null, son = performance.now();
+  const lamba = [0xff0000,0x0044ff].map((c,n) => { const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({color:c})); m.scale.set(0.5,0.22,0.35); m.position.set(n ? 0.35 : -0.35, 2.05, 0.2); return m; });
+  const isik = new THREE.PointLight(0xff0000, 40, 18); isik.position.y = 2.5;
+  loader.load('polis.glb', gl => { polis = olcek(gl.scene, 4.4); polis.add(...lamba, isik); polis.visible = false; scene.add(polis); });
+  const sirenKur = () => { if (siren || !audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.type = 'square'; g.gain.value = 0; o.connect(g).connect(audio.destination); o.start(); siren = {o,g}; };
+  const bitir = yazi => { kovala = 0; polis.visible = false; siren && (siren.g.gain.value = 0); msg(yazi); };
+  setInterval(() => {
+    const now = performance.now(), dt = Math.min((now-son)/1000, 0.1); son = now;
+    const ben = driving ? car : riding ? bike : rider, p = ben.position;
+    if (Math.abs(p.z) > 960){ const d = -Math.sign(p.z)*960; for (const o of [p, camera.position, ...trafik.map(a => a.position), ...(polis ? [polis.position] : [])]) o.z += d; }
+    for (const a of trafik){
+      a.position.z += a.userData.hiz*dt;
+      if (a.position.z - p.z > 260) a.position.z -= 390; else if (p.z - a.position.z > 130) a.position.z += 390;
+      const dx = p.x-a.position.x, dz = p.z-a.position.z;
+      if ((driving || riding) && Math.abs(dx) < (driving ? 1.8 : 1.2) && Math.abs(dz) < 4){
+        p.x += Math.sign(dx || 1)*(driving ? 1.8-Math.abs(dx) : 1.2-Math.abs(dx)); speed *= 0.3; cspeed *= 0.3;
+        if (polis && !kovala){ kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Kaza yaptın, polis peşinde!'); }
+      }
+    }
+    if (!kovala || !polis) return;
+    kovala -= dt; const dx = p.x-polis.position.x, dz = p.z-polis.position.z, d = Math.hypot(dx,dz);
+    const h = Math.min(d, (d > 60 ? 55 : 30)*dt); if (d > 4){ polis.position.x += dx/d*h; polis.position.z += dz/d*h; polis.rotation.y = Math.atan2(dx,dz); }
+    const yan = Math.floor(now/180)%2; lamba[0].visible = !!yan; lamba[1].visible = !yan; isik.color.set(yan ? 0xff0000 : 0x0044ff);
+    if (siren){ siren.o.frequency.value = Math.floor(now/450)%2 ? 960 : 700; siren.g.gain.value = 0.07; }
+    if (d < 6 && Math.abs(driving ? cspeed : speed) < 2){ if (!G.kurucu) G.para = Math.max(0, G.para-500); saveG(); bitir('Yakalandın! 500 ₺ ceza.'); }
+    else if (kovala <= 0 || d > 180) bitir('Polisten kaçtın.');
+  }, 16);
+}
+
+// ---------- BMW tekerlerini gövdeden ayır ----------
+function bmwKes(kok){
+  if (kok.userData.kesildi) return; kok.userData.kesildi = true;
+  const m = []; kok.traverse(o => o.isMesh && m.push(o));
+  const B = new THREE.Box3(); m.forEach(o => { o.geometry.computeBoundingBox(); B.union(o.geometry.boundingBox); });
+  const e = B.getSize(V()), L = e.y, orta = (B.min.x+B.max.x)/2;
+  for (const o of m){
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g.attributes.position, grup = [[],[],[],[],[]];
+    for (let t=0;t<p.count;t+=3){ let w = 0;
+      [0.225,0.83].forEach((f,n) => { for (const yan of [-1,1]){ let ic = true; for (let c=0;c<3;c++){ const dx = p.getX(t+c)-orta; if (dx*yan < 0.28*e.x || Math.hypot(p.getY(t+c)-B.min.y-f*L, p.getZ(t+c)-B.min.z-0.07*L) > 0.074*L) ic = false; } if (ic) w = 1+n*2+(yan > 0 ? 1 : 0); } });
+      grup[w].push(t,t+1,t+2); }
+    grup.forEach((ids,w) => { if (!ids.length) return; const y = new THREE.BufferGeometry();
+      for (const [ad,a] of Object.entries(g.attributes)){ const d = new Float32Array(ids.length*a.itemSize); ids.forEach((i,n) => { for (let c=0;c<a.itemSize;c++) d[n*a.itemSize+c] = a.getComponent(i,c); }); y.setAttribute(ad, new THREE.BufferAttribute(d,a.itemSize)); }
+      const q = new THREE.Mesh(y, o.material); q.name = w ? 'wheel_' + w : o.name; q.position.copy(o.position); q.quaternion.copy(o.quaternion); q.scale.copy(o.scale); o.parent.add(q); });
+    o.removeFromParent();
+  }
+}
+// ---------- Arabaya binme: kapı açılır, karakter içeri girer ----------
+const kapi = new THREE.Group(); kapi.position.set(0.92,0,0.65); kapi.visible = false; car.add(kapi);
+{ const boya_ = new THREE.MeshStandardMaterial({color:0x222222, metalness:0.6, roughness:0.3}); for (const [y,h] of [[0.65,0.55],[1.32,0.06]]){ const m = new THREE.Mesh(BOX,boya_); m.position.set(0,y,-0.55); m.scale.set(0.07,h,1.1); kapi.add(m); } }
+let bin0 = 0, onceki = false;
+const r8 = renderer.render;
+renderer.render = (sh,c) => {
+  if (c === camera){ if (driving && !onceki){ bin0 = performance.now(); kapi.children[0].material.color.set($('ccolor').value); } onceki = driving; }
+  const t = (performance.now()-bin0)/1600, acik = driving && bin0 && t < 1;
+  kapi.visible = acik; let eski = null;
+  if (acik){ kapi.rotation.y = -Math.sin(Math.min(t,1)*Math.PI)*1.15; if (t < 0.65 && ch){ eski = [ch.position.clone(), ch.quaternion.clone(), ch.visible]; car.updateMatrixWorld(true);
+      ch.position.copy(car.localToWorld(V(2-t*1.8, 0, 0))); ch.rotation.set(0, car.rotation.y - Math.PI/2, 0); ch.visible = true; } }
+  r8.call(renderer, sh, c);
+  if (eski){ ch.position.copy(eski[0]); ch.quaternion.copy(eski[1]); ch.visible = eski[2]; }
+};
+// ---------- Galata ve gece ışıkları ----------
+if (!MAP && typeof HILL !== 'undefined'){
+  const gl = new THREE.Group(); gl.position.set(HILL.x, groundAt(HILL.x, HILL.z), HILL.z); scene.add(gl);
+  const par = (geo,y,op) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:0xffc061, transparent:true, opacity:op, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, side:THREE.DoubleSide})); m.position.y = y; gl.add(m); };
+  par(new THREE.CylinderGeometry(6,8,36,20,1,true),18,0.3); for (const y of [12,24,32]) par(new THREE.TorusGeometry(7,0.3,6,32).rotateX(Math.PI/2),y,0.9); par(new THREE.CylinderGeometry(1,3,70,12,1,true),70,0.12);
+  setInterval(() => { const h = Math.floor(G.dk/60)%24; gl.visible = h >= 19 || h < 6; }, 1000);
+}
+// ---------- Yalova ve otoban mini haritası ----------
+if (MAPID === 'yalova' || MAPID === 'otoban'){
+  const asil = $('mini'), h = document.createElement('canvas'); h.width = h.height = 240; h.className = 'sakla'; document.body.append(h);
+  setInterval(() => {
+    const r = asil.getBoundingClientRect(); if (r.width){ h.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:50%;border:3px solid #fff;z-index:12;pointer-events:none`; asil.style.visibility = 'hidden'; }
+    const o = driving ? car : riding ? bike : rider, p = o.position, g = h.getContext('2d'), S = 1.3;
+    const kutu = (x,z,w,d,c) => { g.fillStyle = c; g.fillRect(120-(x+w-p.x)*S, 120-(z+d-p.z)*S, w*S, d*S); };
+    g.fillStyle = '#c9b99a'; g.fillRect(0,0,240,240);
+    if (MAPID === 'otoban'){ kutu(75,p.z-200,30,400,'#2f3136'); for (let z=Math.floor(p.z/480)*480-360; z<p.z+600; z+=480) kutu(116,z,30,60,'#dc2626'); }
+    else { kutu(-120,-240,60,480,'#4a7fa5'); for (let x=-60;x<=420;x+=60) kutu(x-4,-240,8,480,'#555'); for (let z=-240;z<=240;z+=60) kutu(-60,z-4,480,8,'#555');
+      for (const [i,j,ad,c] of [[2,-2,'Okul','#1e3a8a'],[2,1,'Cami','#166534'],[0,1,'Halı saha','#2f8f3a'],[1,1,'Basket','#b4534b'],[4,0,'BİM','#dc2626'],[1,-3,'ŞOK','#ca8a04']]){ const x = i*60+30, z = j*60+30; kutu(x-18,z-18,36,36,c); g.fillStyle = '#fff'; g.font = 'bold 13px system-ui'; g.textAlign = 'center'; g.fillText(ad,120-(x-p.x)*S,124-(z-p.z)*S); } }
+    g.save(); g.translate(120,120); g.rotate(-o.rotation.y); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.beginPath(); g.moveTo(0,-11); g.lineTo(8,9); g.lineTo(-8,9); g.closePath(); g.fill(); g.stroke(); g.restore();
+  }, 120);
 }
 </script>
 </body>
