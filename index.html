@@ -56,6 +56,15 @@ details input[type=range]{width:100%}details label{display:block}
   window.hataYaz = e => yaz(String(e?.message || e) + ' ' + String(e?.stack || '').split('\n').slice(0,2).join(' ').slice(0,160));
 })();
 </script>
+<script>
+// aks: [ileri, yukarı, yarıçap] ön/arka · ekran: [x,y,z,en,boy,ny,nz] · egz: egzoz ucu
+window.MOTOR = { 'pack__MT2024':{aks:[[0.84,-0.18,0.31],[-0.64,-0.165,0.325]]},
+  Ktm:{aks:[[0.815,-0.175,0.32],[-0.66,-0.17,0.325]], ekran:[0,0.589,0.647,0.105,0.064,0.73,0.69], egz:[0.13,-0.31,-0.33]},
+  mt03:{aks:[[0.765,-0.29,0.31],[-0.755,-0.275,0.335]], ekran:[-0.037,0.511,0.492,0.104,0.062,0.75,0.66], egz:[0.14,-0.55,-0.13]},
+  'pack__mt125ld_hi':{aks:[[0.775,-0.145,0.3],[-0.735,-0.125,0.318]], ekran:[0,0.615,0.64,0.12,0.062,0.66,0.75], egz:[0.14,-0.68,-0.12]},
+  'pack__faggio_hi':{aks:[[0.65,-0.185,0.275],[-0.705,-0.165,0.305]], egz:[0.12,-0.72,-0.22]} };
+window.GIDIS = { Ktm:300/230, 'pack__MT2024':310/260, 'pack__faggio_hi':200/150 };
+</script>
 <script type="importmap">
 {"imports":{
 "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -213,9 +222,9 @@ function skeleton(hip, bend, feet, hands){
   });
 }
 function walkPose(p, amt){
-  const foot = (side, q) => V(side*0.12, 0.07 + Math.max(0, Math.cos(q))*0.2*amt, Math.sin(q)*0.35*amt);
+  const foot = (side, q) => V(side*0.09, 0.06 + Math.max(0, Math.cos(q))*0.11*amt, Math.sin(q)*0.3*amt);
   const hand = (side, q) => V(side*0.25, 0.8, 0.03 + Math.sin(q)*0.26*amt);
-  skeleton(V(0, 0.91, 0), 0.08*amt, [foot(-1,p), foot(1,p+Math.PI)], [hand(-1,p+Math.PI), hand(1,p)]);
+  skeleton(V(0, 0.965 - Math.abs(Math.sin(p))*0.025*amt, 0), 0.03*amt, [foot(-1,p), foot(1,p+Math.PI)], [hand(-1,p+Math.PI), hand(1,p)]);
 }
 scene.add(rider);
 rider.position.set(1.8, 0, 0);
@@ -353,17 +362,24 @@ function build(){
   const cut = meshList(model).length < 3 ? cutSingle(body, meshList(model)) : null;
   // MT2024: tekerleri gövdeden ayır, orijinal gösterge camına LCD oturt
   let mt = null;
-  if (window.bikeKey === 'pack__MT2024') try{
+  const cfg = window.MOTOR[window.bikeKey];
+  if (cfg) try{
     const al = (g, ids) => { const y = new THREE.BufferGeometry(); for (const [ad,a] of Object.entries(g.attributes)){ const d = new Float32Array(ids.length*a.itemSize); ids.forEach((i,n) => { for (let c=0;c<a.itemSize;c++) d[n*a.itemSize+c] = a.getComponent(i,c); }); y.setAttribute(ad, new THREE.BufferAttribute(d, a.itemSize)); } return y; };
     const liste = meshList(model), ilk = liste[0].matrixWorld, olcek_ = holder.scale.x;
-    const cam = model.getObjectByName('skel_High_0_37');
+    const cam = window.bikeKey === 'pack__MT2024' && model.getObjectByName('skel_High_0_37');
     if (cam){ const g = cam.geometry.index ? cam.geometry.toNonIndexed() : cam.geometry, a = g.attributes.position, ids = [];
       for (let t=0;t<a.count;t+=3){ const y = (a.getY(t)+a.getY(t+1)+a.getY(t+2))/3, z = (a.getZ(t)+a.getZ(t+1)+a.getZ(t+2))/3; if (y > 0.45 && y < 0.68 && z > 0.45) ids.push(t,t+1,t+2); }
       if (ids.length){ const yg = al(g, ids), q = yg.attributes.position, uv = [], dik = i => q.getY(i)*0.56 + q.getZ(i)*0.83;
         let x0 = 9, x1 = -9, v0 = 9, v1 = -9; for (let i=0;i<q.count;i++){ x0 = Math.min(x0,q.getX(i)); x1 = Math.max(x1,q.getX(i)); v0 = Math.min(v0,dik(i)); v1 = Math.max(v1,dik(i)); }
         for (let i=0;i<q.count;i++){ uv.push((q.getX(i)-x0)/(x1-x0), (dik(i)-v0)/(v1-v0)); q.setXYZ(i, q.getX(i), q.getY(i)-0.0016*0.83, q.getZ(i)+0.0016*0.56); }
         yg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); yg.applyMatrix4(cam.matrixWorld); body.userData.lcd = yg; } }
-    const AKS = [[0.84,-0.18,0.31,'on'],[-0.64,-0.165,0.325,'arka']];
+    if (cfg.egz) body.userData.egzoz = V(...cfg.egz).applyMatrix4(ilk);
+    if (cfg.ekran){ const [cx,cy,cz,w,h,ny,nz] = cfg.ekran, n = V(0,-ny,nz).normalize(), u = V(0,nz,ny).normalize(), c = V(cx,cy,cz), t = V(); let on = -9;
+      for (const m of liste){ const a = m.geometry.attributes.position; for (let i=0;i<a.count;i++){ t.fromBufferAttribute(a,i).sub(c); const d = t.dot(n); if (Math.abs(t.x) < w/2 && Math.abs(t.dot(u)) < h/2 && Math.abs(d) < 0.035) on = Math.max(on,d); } }
+      c.addScaledVector(n, (on > -9 ? on : 0) + 0.003); const kose = (a,b) => c.clone().addScaledVector(V(1,0,0), a*w/2).addScaledVector(u, b*h/2);
+      const g = new THREE.BufferGeometry().setFromPoints([kose(-1,-1),kose(1,-1),kose(1,1),kose(-1,-1),kose(1,1),kose(-1,1)]);
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1], 2)); g.applyMatrix4(ilk); body.userData.lcd = g; }
+    const AKS = [[...cfg.aks[0],'on'],[...cfg.aks[1],'arka']];
     const pivot = AKS.map(([y,z,R,ad]) => { const o = new THREE.Group(); o.name = ad; o.position.set(0,y,z).applyMatrix4(ilk); o.radius = R*olcek_; body.add(o); o.updateMatrixWorld(true); return o; });
     for (const m of liste){
       const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, a = g.attributes.position, kok = [], anahtar = new Map(), tri = [];
@@ -375,7 +391,7 @@ function build(){
       for (const ids of ada.values()){ let hangi = -1;
         AKS.forEach(([cy,cz,R],n) => { let en = 0, az = 9, ya = 9, yb = -9, za = 9, zb = -9, xm = 0;
           for (const i of ids){ const y = a.getY(i), z = a.getZ(i), d = Math.hypot(y-cy, z-cz); en = Math.max(en,d); az = Math.min(az,d); xm = Math.max(xm, Math.abs(a.getX(i))); ya = Math.min(ya,y); yb = Math.max(yb,y); za = Math.min(za,z); zb = Math.max(zb,z); }
-          if (en <= R*1.03 && xm <= 0.16 && ((Math.hypot((ya+yb)/2-cy, (za+zb)/2-cz) < 0.035 && Math.min(yb-ya, zb-za) > R*0.25) || az > R*0.62)) hangi = n; });
+          if (en <= R*(window.bikeKey === 'pack__MT2024' ? 1.03 : 1.14) && xm <= 0.2 && ((Math.hypot((ya+yb)/2-cy, (za+zb)/2-cz) < (window.bikeKey === 'pack__MT2024' ? 0.035 : 0.055) && Math.min(yb-ya, zb-za) > R*0.25) || az > R*0.62)) hangi = n; });
         const hedef = hangi < 0 ? kalan : ayri[hangi]; for (const i of ids) hedef.push(i); }
       if (!ayri[0].length && !ayri[1].length) continue;
       ayri.forEach((ids,n) => { if (!ids.length) return; const q = new THREE.Mesh(al(g, ids), m.material); q.position.copy(m.position); q.quaternion.copy(m.quaternion); q.scale.copy(m.scale); m.parent.add(q); q.updateMatrixWorld(true); pivot[n].attach(q); });
@@ -453,7 +469,7 @@ function build(){
   }catch(e){ window.hataYaz(e); }
   lift.position.set(0, 0, rearZ);
   body.position.set(0, 0, -rearZ);
-  if (body.userData.lcd && window.lcdMat){ const o = new THREE.Mesh(body.userData.lcd, window.lcdMat()); o.position.y = -bikeDrop(); body.add(o); }
+  if (body.userData.lcd && window.lcdMat){ const o = new THREE.Mesh(body.userData.lcd, window.lcdMat(window.bikeKey === 'Ktm')); o.position.y = -bikeDrop(); body.add(o); }
   lift.add(body);
   if (riding) seatRider();
 
@@ -2001,6 +2017,7 @@ let crash = null, bikeDown = false, slip = 0, moveH = 0;
 try{ $('low').value = localStorage.getItem('low') ?? 0; }catch(e){}
 $('low').onchange = () => { try{ localStorage.setItem('low', $('low').value); }catch(e){} build(); };
 function startCrash(){
+  window.hasarAl?.(Math.abs(speed));
   const h = bike.rotation.y, power = Math.min(Math.abs(speed)/30, 1), dir = Math.sign(speed) || 1;
   speed = 0; riding = false; bikeDown = true; wheelie = 0; wv = 0;
   scene.add(rider); setMode(); $('mount').textContent = 'Bin';
@@ -2069,7 +2086,7 @@ renderer.setAnimationLoop(() => {
   // Kayarken motor burnunun baktığı yöne biraz gecikmeli gider
   const diff = Math.atan2(Math.sin(h-moveH), Math.cos(h-moveH));
   if (!riding || Math.abs(diff) > 1.2) moveH = h; else moveH += diff*(1 - Math.exp(-(16 - 9*slip)*GRIP**2.4*dt));
-  const nx = bike.position.x + Math.sin(moveH)*speed*dt, nz = bike.position.z + Math.cos(moveH)*speed*dt;
+  const gd = riding ? window.GIDIS[window.bikeKey] || 1 : 1, nx = bike.position.x + Math.sin(moveH)*speed*gd*dt, nz = bike.position.z + Math.cos(moveH)*speed*gd*dt;
   if (blocked(nx,nz,0.8) || (riding && window.hitVehicle?.(nx,nz))){
     if (riding && Math.abs(speed) > CRASH_SPEED) startCrash(); else if (riding && !blocked(bike.position.x,nz,0.8)){ bike.position.z = nz; speed *= 0.97; }
     else if (riding && !blocked(nx,bike.position.z,0.8)){ bike.position.x = nx; speed *= 0.97; }
@@ -2269,9 +2286,9 @@ function findPanes(){
 }
 
 // Arabalar menüsü (car.glb, varsa car2.glb, car3.glb)
-const BIKES = ['pack__MT2024','pack__mt07','xmax-compressed-compressed','mt09suikast','modifiyeli_cg 2','ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024'];
+const BIKES = ['Ktm','mt03','pack__mt125ld_hi','pack__faggio_hi','pack__MT2024','pack__mt07','modifiyeli_cg 2','ImageToStl.com_mt09','mt25','mt07','suziki-v2','motorcycle_yamaha_-_mt_07_2024'];
 const CARS = ['car.glb','toyota_corola.glb','2025_ford_transit_courier_trend_1.5.glb','tofas_dogan_slx_beyaz.glb','2011_volkswagen_polo_gti.glb','2013_bmw_m5_f10.glb','1991_honda_civic_eg6.glb','2001_honda_s2000.glb','pack__schafter2.glb'];
-const NICE = {'pack__mt07':'MT-07 Stunt', '1991_honda_civic_eg6':'Honda Civic EG6', '2001_honda_s2000':'Honda S2000', 'pack__schafter2':'Schafter', 'pack__MT2024':'MT 2024', '2013_bmw_m5_f10':'BMW M5 F10', 'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
+const NICE = {Ktm:'KTM Duke', mt03:'MT-03', 'pack__mt125ld_hi':'MT-125', 'pack__faggio_hi':'Faggio', 'pack__mt07':'MT-07 Stunt', '1991_honda_civic_eg6':'Honda Civic EG6', '2001_honda_s2000':'Honda S2000', 'pack__schafter2':'Schafter', 'pack__MT2024':'MT 2024', '2013_bmw_m5_f10':'BMW M5 F10', 'tofas_dogan_slx_beyaz':'Doğan SLX', '2011_volkswagen_polo_gti':'Polo GTI (yazılımlı)', 'modifiyeli_cg 2':'MODİFİYELİ CG', 'ImageToStl.com_mt09':'MT-09', 'suziki-v2':'SUZUKI', 'motorcycle_yamaha_-_mt_07_2024':'MT-07 2024', 'toyota_corola':'Toyota Corolla', '2025_ford_transit_courier_trend_1.5':'Ford Transit Courier'};
 const savedYaw = name => { const v = get('yaw:'+name); return v === null ? null : +v; };
 const models = [], COLORS = ['#b91c1c','#1d4ed8','#111827','#f8fafc','#15803d','#eab308'], parked = [];
 let cur = 0;
@@ -2786,7 +2803,7 @@ function mosqueDistance(p){
 window.ezanSus = () => { window.ezanSon = G.gun+':'+Math.floor(G.dk/60)%24; try{ ezan?.src.stop(); }catch(e){} ezan = null; };
 // ===== MOTOR PAKETİ =====
 {
-const KMH = {'pack__mt07':205, 'pack__MT2024':250, 'xmax-compressed-compressed':200, mt09suikast:270, 'modifiyeli_cg 2':150, mt25:190, mt07:240, 'suziki-v2':300, 'motorcycle_yamaha_-_mt_07_2024':240, 'ImageToStl.com_mt09':280};
+const KMH = {Ktm:230, mt03:180, 'pack__mt125ld_hi':130, 'pack__faggio_hi':150, 'pack__mt07':205, 'pack__MT2024':260, 'xmax-compressed-compressed':200, mt09suikast:270, 'modifiyeli_cg 2':150, mt25:190, mt07:240, 'suziki-v2':300, 'motorcycle_yamaha_-_mt_07_2024':240, 'ImageToStl.com_mt09':280};
 const oldBuild = build;
 build = () => { oldBuild(); window.topSpeed = (KMH[window.bikeKey] || 190)/3.6; };
 
@@ -4321,7 +4338,7 @@ function isStep(dt){
 }
 
 // ---------- Kilitli araçlar ----------
-const FIYAT = {'pack__mt07':0, '1991_honda_civic_eg6':26000, 'pack__schafter2':48000, '2001_honda_s2000':55000, 'pack__MT2024':0, 'xmax-compressed-compressed':0, mt09suikast:0, '2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
+const FIYAT = {Ktm:45000, mt03:25000, 'pack__mt125ld_hi':18000, 'pack__faggio_hi':8000, 'pack__mt07':12000, '1991_honda_civic_eg6':26000, 'pack__schafter2':48000, '2001_honda_s2000':55000, 'pack__MT2024':45000, 'xmax-compressed-compressed':0, mt09suikast:0, '2013_bmw_m5_f10':60000, 'modifiyeli_cg 2':0, volta:3000, mondial:4500, vsx:5500, 'suziki-v2':9000, mt25:15000, mt07:30000, 'motorcycle_yamaha_-_mt_07_2024':36000, 'ImageToStl.com_mt09':45000,
   tofas_dogan_slx_beyaz:12000, car:22000, toyota_corola:28000, '2025_ford_transit_courier_trend_1.5':32000, '2011_volkswagen_polo_gti':40000};
 window.owns = k => G.kurucu || !FIYAT[k] || G.acik.includes(k);
 function kilitle(){
@@ -4342,6 +4359,7 @@ carMenu = () => { menu10(); kilitle(); };
 // ---------- Motor sesleri: her ateşleme tek tek üretilir ----------
 // f0: rölantide ateşleme/sn, f1: tam devir; rez: egzoz çınlamaları; ritim: silindirlerin ateşleme aralığı
 const SES = {
+  duke:{f0:24, f1:180, ritim:[1], rez:[[110,1],[240,.8],[600,.5],[1500,.3]], sonum:95, hisirti:.5, lp:[1200,5500], g:.6},
   stunt:{f0:22, f1:190, ritim:[1.38,.62], rez:[[95,1],[190,.9],[430,.65],[1150,.35]], sonum:75, hisirti:.75, lp:[900,4800], g:.5},
   mt2024:{f0:34, f1:250, ritim:[1.18,.86,.96], rez:[[108,1],[255,.85],[760,.35]], sonum:105, hisirti:.5, lp:[900,7200], g:.62},
   tek:  {f0:19, f1:88,  ritim:[1,1,1,1], rez:[[82,1],[165,.55],[390,.22]], sonum:85,  hisirti:.5, lp:[650,3400], g:.55},
@@ -4354,7 +4372,7 @@ const SES = {
   dogan:{f0:25, f1:170, ritim:[1.08,.9,1.1,.92], rez:[[66,1],[132,.8],[290,.35]], sonum:62, hisirti:.55, lp:[500,3200], g:.6},
   polo: {f0:31, f1:215, ritim:[1.05,.95,1.05,.95], rez:[[78,1],[235,.75],[640,.3]], sonum:100, hisirti:.45, lp:[600,4800], g:.6}
 };
-const BIKESES = {'pack__mt07':'stunt', 'pack__MT2024':'mt2024', 'modifiyeli_cg 2':'cg', mondial:'tek', mt25:'ikiz', mt07:'ikiz', 'motorcycle_yamaha_-_mt_07_2024':'ikiz', 'ImageToStl.com_mt09':'uc', 'suziki-v2':'dort'};
+const BIKESES = {Ktm:'duke', mt03:'ikiz', 'pack__mt125ld_hi':'tek', 'pack__faggio_hi':'tek', 'pack__mt07':'stunt', 'pack__MT2024':'mt2024', 'modifiyeli_cg 2':'cg', mondial:'tek', mt25:'ikiz', mt07:'ikiz', 'motorcycle_yamaha_-_mt_07_2024':'ikiz', 'ImageToStl.com_mt09':'uc', 'suziki-v2':'dort'};
 function tampon(P, f){                       // f: saniyedeki ateşleme; 2 saniyelik döngü
   const sr = audio.sampleRate, n = sr*2, buf = audio.createBuffer(1,n,sr), d = buf.getChannelData(0);
   const say = Math.round(f*2/P.ritim.length)*P.ritim.length, adim = n/say; let t = 0, tepe = 0;
@@ -5066,7 +5084,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 23'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 24'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5368,7 +5386,7 @@ if (!MAP && typeof HILL !== 'undefined'){
 if (MAPID === 'yalova' || MAPID === 'otoban'){
   const asil = $('mini'), h = document.createElement('canvas'); h.width = h.height = 240; h.className = 'sakla'; document.body.append(h);
   setInterval(() => {
-    const r = asil.getBoundingClientRect(); if (r.width){ h.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:50%;border:3px solid #fff;z-index:12;pointer-events:none`; asil.style.visibility = 'hidden'; }
+    const r = asil.getBoundingClientRect(); if (r.width){ h.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:50%;border:3px solid #fff;z-index:12;pointer-events:none`; asil.style.opacity = '0'; }
     const o = driving ? car : riding ? bike : rider, p = o.position, g = h.getContext('2d'), S = 1.3;
     const kutu = (x,z,w,d,c) => { g.fillStyle = c; g.fillRect(120-(x+w-p.x)*S, 120-(z+d-p.z)*S, w*S, d*S); };
     g.fillStyle = '#c9b99a'; g.fillRect(0,0,240,240);
@@ -5427,16 +5445,30 @@ setInterval(() => {
 
 // ===== MT2024 orijinal gösterge ekranı =====
 { let mat = null, cv, g, tex;
-  window.lcdMat = () => { if (mat) return mat; cv = document.createElement('canvas'); cv.width = 384; cv.height = 104; g = cv.getContext('2d'); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  let tft = false; window.lcdMat = t => { tft = !!t; if (mat){ ciz(); return mat; } cv = document.createElement('canvas'); cv.width = 384; cv.height = 104; g = cv.getContext('2d'); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     mat = new THREE.MeshBasicMaterial({map:tex, fog:false, toneMapped:false, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2}); ciz(); return mat; };
   const ciz = () => { if (!g) return; const v = riding ? Math.abs(speed) : 0, { g:vites, rev } = gearOf(v, window.topSpeed || 52), dev = riding ? rev : 0;
-    g.fillStyle = '#f6faef'; g.fillRect(0,0,384,104); g.fillStyle = '#0b0f0c';
+    const zemin = tft ? '#0d2746' : '#f6faef', yazi = tft ? '#ffffff' : '#0b0f0c'; g.fillStyle = zemin; g.fillRect(0,0,384,104); g.fillStyle = yazi;
     for (let k=0;k<24;k++){ g.globalAlpha = k < dev*24 ? 1 : 0.16; g.fillRect(14+k*15, 6, 11, 16); } g.globalAlpha = 1;
     g.textAlign = 'center'; g.font = 'bold 13px system-ui'; for (let k=0;k<=12;k+=2) g.fillText(k, 18+k*29, 36);
     g.textAlign = 'right'; g.font = 'bold 66px monospace'; g.fillText(Math.round(v*3.6), 240, 98); g.textAlign = 'left'; g.font = 'bold 18px system-ui'; g.fillText('km/h', 246, 96);
-    g.strokeStyle = '#0b0f0c'; g.lineWidth = 3; g.strokeRect(20,44,62,54); g.font = 'bold 12px system-ui'; g.fillText('GEAR', 35, 56); g.textAlign = 'center'; g.font = 'bold 38px monospace'; g.fillText(v < 0.6 ? 'N' : vites+1, 51, 92);
+    g.strokeStyle = yazi; g.lineWidth = 3; g.strokeRect(20,44,62,54); g.font = 'bold 12px system-ui'; g.fillText('GEAR', 35, 56); g.textAlign = 'center'; g.font = 'bold 38px monospace'; g.fillText(v < 0.6 ? 'N' : vites+1, 51, 92);
     for (let k=0;k<5;k++) g.fillRect(310+k*11, 48, 8, 34); tex.needsUpdate = true; };
   setInterval(() => { if (riding) ciz(); }, 100);
+}
+
+// ===== Can barı ve giriş bilgisi =====
+{ let can = 100, oldu = false;
+  const bar = document.createElement('div'), ic = document.createElement('div');
+  bar.style.cssText = 'position:fixed;top:max(6px,env(safe-area-inset-top));left:90px;width:130px;height:10px;background:#0009;border-radius:6px;z-index:30;overflow:hidden;pointer-events:none';
+  ic.style.cssText = 'height:100%;width:100%;background:#22c55e'; bar.append(ic); document.body.append(bar);
+  const ciz = () => { ic.style.width = can+'%'; ic.style.background = can > 50 ? '#22c55e' : can > 25 ? '#f59e0b' : '#ef4444'; };
+  window.hasarAl = v => { if (oldu) return; can = Math.max(0, v > 30 ? 0 : can - v*1.6); ciz(); if (can) return; oldu = true; saveG();
+    const d = document.createElement('div'); d.textContent = 'Öldün. İlk doğduğun yerde başlıyorsun.'; d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#450a0ae6;color:#fff;font:bold 20px system-ui;z-index:99998'; document.body.append(d); setTimeout(() => location.reload(), 3000); };
+  setInterval(() => { if (!oldu && can < 100){ can = Math.min(100, can+1); ciz(); } }, 3000);
+  const b = document.createElement('div'); b.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#000a;z-index:99990';
+  b.innerHTML = '<div style="max-width:420px;margin:16px;padding:18px;background:#111827;color:#fff;border-radius:14px;font:16px system-ui;text-align:center">Eğer motor veya araba tersse panik yapma. <b>Ayarlar</b> içinden motorun veya arabanın yönünü değiştirebilirsin.<br><br><button style="padding:10px 30px;font:bold 16px system-ui;border-radius:10px">Tamam</button></div>';
+  b.querySelector('button').onclick = () => b.remove(); document.body.append(b);
 }
 
 // FPS: gölge kapalı, çözünürlük düşük
@@ -5474,10 +5506,10 @@ setTimeout(() => { renderer.shadowMap.enabled = sun.castShadow = false; renderer
   let gazdi = false, vites = 0;
   const kor = new THREE.Sprite(new THREE.SpriteMaterial({map:canvasTex(64,64,g => { const r = g.createRadialGradient(32,32,1,32,32,30); r.addColorStop(0,'#ffd0a0'); r.addColorStop(0.35,'#ff2a12'); r.addColorStop(1,'rgba(180,0,0,0)'); g.fillStyle = r; g.fillRect(0,0,64,64); }), transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
   kor.visible = false; lift.add(kor);
-  const pat = (sid, sn) => { patla(sid, sn); setTimeout(() => { if (!riding) return; const E = window.bikeKey === 'pack__MT2024' && body?.userData.egzoz; if (E) kor.position.set(E.x, E.y - bikeDrop(), E.z - rearZ); else kor.position.set(-0.14, 0.27 - bikeDrop(), -rearZ - 0.3); kor.scale.setScalar(0.08 + Math.random()*0.05); kor.visible = true; setTimeout(() => kor.visible = false, 60); }, sn*1000); };
+  const pat = (sid, sn) => { patla(sid, sn); setTimeout(() => { if (!riding) return; const E = body?.userData.egzoz; if (E) kor.position.set(E.x, E.y - bikeDrop(), E.z - rearZ); else kor.position.set(-0.14, 0.27 - bikeDrop(), -rearZ - 0.3); kor.scale.setScalar(0.08 + Math.random()*0.05); kor.visible = true; setTimeout(() => kor.visible = false, 60); }, sn*1000); };
   setInterval(() => {
     const gaz = !!held.gas, v = gearOf(Math.abs(speed), window.topSpeed || 52).g;
-    if (riding && (window.bikeKey === 'pack__MT2024' || window.bikeKey === 'pack__mt07') && audio && gurultu){
+    if (riding && (window.MOTOR[window.bikeKey] || window.bikeKey === 'pack__mt07') && audio && gurultu){
       if (gazdi && !gaz && speed > 8) for (let n=0, a=0.04; n<6; n++){ pat(0.3+Math.random()*0.15, a); a += 0.06+Math.random()*0.09; }
       if (gaz && v > vites) pat(0.45, 0.01);
     }
