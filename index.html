@@ -1948,7 +1948,7 @@ function ride(obj, i, half, v, dt){
 // ---------- Döngü ----------
 const clock = new THREE.Clock();
 const axis = V(0, Math.cos(0.42), -Math.sin(0.42)); // eğik direksiyon ekseni
-let kt = 0, ks = 1, kb = 2, kayma = 0, speed = 0, steerAngle = 0, wheelAngle = 0, wheelie = 0, step = 0;
+let kayma = 0, speed = 0, steerAngle = 0, wheelAngle = 0, wheelie = 0, step = 0;
 const damp = (a,b,k,dt) => a + (b-a)*(1 - Math.exp(-k*dt));
 let steerIn = 0, csteerIn = 0;
 const ramp = (v,t,dt) => { const k = (t && t*v >= 0 ? 1.9 : 16*Math.max(1, 1/num('resp')))*num('resp')*dt; return v + clamp(t-v, -k, k); };
@@ -2002,7 +2002,7 @@ renderer.setAnimationLoop(() => {
   const stand = riding && !held.clutch && held.gas && held.brake && Math.abs(speed) < 2; // fren + gaz: olduğu yerde lastik sarma
   let want = 0;
   if (riding && held.gas && !held.clutch && !held.wheelie && wheelie < 0.15 && speed > -0.5)
-    want = stand ? 1 : held.brake ? 0 : Math.max(1 - speed/9, turn && speed < 14 ? 0.35 : 0, (GRIP < 0.5 ? (1-GRIP)*(turn ? 1.2 : 0.6) : 0));
+    want = stand ? 1 : held.brake ? 0 : Math.max(1 - speed/9, turn && speed < 14 ? 0.35 : 0, (1-GRIP)*(turn ? 1.2 : 0.6));
   slip = riding ? damp(slip, clamp(want,0,1), want > slip ? 9 : 4, dt) : 0;
   if (stand) speed *= Math.exp(-12*dt);
   else {
@@ -2060,9 +2060,7 @@ renderer.setAnimationLoop(() => {
   lift.position.set(0, axle*(1-Math.cos(wheelie)), rearZ + axle*Math.sin(wheelie));
 
   { const islak = /Yağmur|Fırtına/.test($('wx').value) && riding && held.gas && speed > 4 && wheelie < 0.2;
-    if (islak && kt <= 0 && (kb -= dt*(turn ? 2.5 : 1)) <= 0){ kt = 2; ks = turn ? -Math.sign(turn) : Math.random() < 0.5 ? -1 : 1; kb = 3 + Math.random()*3; }
-    let hedefK = 0; if (kt > 0 && riding && speed > 2){ kt -= dt; const o_ = 1 - kt/2, yum = x => x*x*(3-2*x); hedefK = ks*0.75*(o_ < 0.2 ? yum(o_/0.2) : o_ < 0.55 ? 1 : 1 - yum(Math.min(1, (o_-0.55)/0.45))); } else kt = 0;
-    kayma = damp(kayma, hedefK, 12, dt);
+    kayma = damp(kayma, islak ? Math.sin(performance.now()/170)*0.22 : 0, 6, dt);
     lift.rotation.y = kayma; lift.position.x = 2*rearZ*Math.sin(kayma); }
   if (steer) steer.quaternion.setFromAxisAngle(axis, steerAngle - kayma);
   if (wheels.length){
@@ -4730,6 +4728,7 @@ function yerBul(p){
 }
 let zaman = 0, sonraki = 0, kare = 0;
 function npcStep(dt){
+  if (MAPID === 'otoban') return;
   zaman += dt; kare++;
   const p = riding ? bike.position : driving ? car.position : rider.position;
   if (zaman > sonraki){ sonraki = zaman + 1.2;
@@ -5028,7 +5027,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 19'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 20'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5264,10 +5263,16 @@ if (MAPID === 'otoban'){
   const olcek = (kok, boy) => { const g = new THREE.Group(), ic = new THREE.Group(); ic.add(kok); g.add(ic);
     let b = new THREE.Box3().setFromObject(ic), e = b.getSize(V()); if (e.x > e.z) ic.rotation.y = -Math.PI/2;
     b = new THREE.Box3().setFromObject(ic); ic.scale.setScalar(boy/b.getSize(V()).z); b = new THREE.Box3().setFromObject(ic); const c = b.getCenter(V()); ic.position.set(-c.x,-b.min.y,-c.z); return g; };
-  let polis = null, kovala = 0, siren = null, son = performance.now();
+  let polis = null, kovala = 0, siren = null, son = performance.now(), ceza = 0, git = 0, model_ = null;
+  const poliseCevir = () => { if (!model_) return; trafik.forEach((a,n) => { if (n%7 !== 3 || a.userData.polis) return; a.userData.polis = true; a.clear(); a.add(model_.clone()); }); };
+  loader.load('cars_kit_pack.glb', gl => {
+    gl.scene.updateMatrixWorld(true); const m = []; gl.scene.traverse(o => o.isMesh && m.push(o));
+    for (let n=0;n<56;n++){ const o = m[n % m.length], y = new THREE.Mesh(o.geometry, o.material); o.matrixWorld.decompose(y.position, y.quaternion, y.scale);
+      const a = olcek(y, 4.3); a.children[0].rotation.y += Math.PI; a.children[0].position.x *= -1; a.children[0].position.z *= -1; a.position.set(SERIT[n%4], 0, -110 + n*7); a.userData.hiz = 16 + (n%4)*3; scene.add(a); trafik.push(a); } poliseCevir();
+  }, undefined, () => msg('cars_kit_pack.glb yüklenemedi.'));
   const lamba = [0xff0000,0x0044ff].map((c,n) => { const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({color:c})); m.scale.set(0.5,0.22,0.35); m.position.set(n ? 0.3 : -0.3, 1.9, 0.2); return m; });
   const isik = new THREE.PointLight(0xff0000, 40, 18); isik.position.y = 2.5;
-  loader.load('pack__police2.glb', gl => { polis = olcek(gl.scene, 4.4); const tepe = new THREE.Box3().setFromObject(polis).max.y; lamba.forEach(l => { l.position.y = tepe; l.scale.set(0.35,0.1,0.25); }); polis.add(...lamba, isik); polis.visible = false; scene.add(polis); });
+  loader.load('pack__police2.glb', gl => { polis = olcek(gl.scene, 4.4); { const ic = polis.children[0]; ic.rotation.y += Math.PI; ic.position.x *= -1; ic.position.z *= -1; model_ = ic.clone(); poliseCevir(); } const tepe = new THREE.Box3().setFromObject(polis).max.y; lamba.forEach(l => { l.position.y = tepe; l.scale.set(0.35,0.1,0.25); }); polis.add(...lamba, isik); polis.visible = false; scene.add(polis); });
   const sirenKur = () => { if (siren || !audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(audio.destination); o.start(); siren = {o,g}; };
   const bitir = yazi => { kovala = 0; polis.visible = false; siren && (siren.g.gain.value = 0); msg(yazi); };
   setInterval(() => {
@@ -5277,19 +5282,28 @@ if (MAPID === 'otoban'){
     for (const a of trafik){
       a.position.z += a.userData.hiz*dt;
       if (a.position.z - p.z > 260) a.position.z -= 390; else if (p.z - a.position.z > 130) a.position.z += 390;
+      if ((window.ustY || 0) > 3) continue;
       const dx = p.x-a.position.x, dz = p.z-a.position.z;
-      if ((driving || riding) && Math.abs(dx) < (driving ? 1.8 : 1.2) && Math.abs(dz) < 4){
-        const W = driving ? 1.8 : 1.2; if (Math.abs(dz)/4 > Math.abs(dx)/W){ p.z = a.position.z + Math.sign(dz || -1)*4.05; speed = cspeed = a.userData.hiz*0.5; } else { p.x = a.position.x + Math.sign(dx || 1)*(W+0.05); speed *= 0.85; cspeed *= 0.85; }
-        if (polis && !kovala){ kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Kaza yaptın, polis peşinde!'); }
+      if ((driving || riding) && Math.abs(dx) < (driving ? 1.8 : 1.05) && Math.abs(dz) < 4){
+        const W = driving ? 1.8 : 1.05; if (Math.abs(dz)/4 > Math.abs(dx)/W){ p.z = a.position.z + Math.sign(dz || -1)*4.05; speed = cspeed = a.userData.hiz*0.5; } else { p.x = a.position.x + Math.sign(dx || 1)*(W+0.05); speed *= 0.85; cspeed *= 0.85; }
+        if (polis && !kovala && !ceza && !git){ kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Kaza yaptın, polis peşinde!'); }
       }
     }
-    if (polis && !kovala && (driving || riding) && Math.abs(driving ? cspeed : speed) > 50 && now > (window.radar || 0)){ window.radar = now + 90000; kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Radar! Polis peşinde.'); }
+    if (polis && !kovala && !ceza && !git && (driving || riding) && Math.abs(driving ? cspeed : speed) > 50 && now > (window.radar || 0)){ window.radar = now + 90000; kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Radar! Polis peşinde.'); }
+    if (ceza || git){
+      const h = polis.rotation.y, fx = Math.sin(h), fz = Math.cos(h);
+      if (ceza){ ceza -= dt; rider.position.set(polis.position.x + fx*3.4, 0, polis.position.z + fz*3.4); rider.rotation.set(0, h + Math.PI, 0); walkPose(0, 0); $('mount').hidden = true;
+        if (ceza <= 0){ ceza = 0; git = 5; if (!G.kurucu) G.para = Math.max(0, G.para-500); saveG(); $('mount').hidden = false; msg('Ceza kesildi: 500 ₺. Polis gidiyor.'); polis.position.x += fz*3.5; polis.position.z -= fx*3.5; } }
+      else { git -= dt; polis.position.x += fx*18*dt; polis.position.z += fz*18*dt; if (git <= 0){ git = 0; polis.visible = false; } }
+      return;
+    }
     if (!kovala || !polis) return;
     kovala -= dt; const dx = p.x-polis.position.x, dz = p.z-polis.position.z, d = Math.hypot(dx,dz);
     const h = Math.min(d, (d > 60 ? 55 : 30)*dt); if (d > 4){ polis.position.x += dx/d*h; polis.position.z += dz/d*h; polis.rotation.y = Math.atan2(dx,dz); }
     const yan = Math.floor(now/180)%2; lamba[0].visible = !!yan; lamba[1].visible = !yan; isik.color.set(yan ? 0xff0000 : 0x0044ff);
     if (siren){ siren.o.frequency.setTargetAtTime(1000 + 380*Math.sin(now/240), audio.currentTime, 0.02); siren.g.gain.value = 0.11; }
-    if (d < 6 && Math.abs(driving ? cspeed : speed) < 2){ if (!G.kurucu) G.para = Math.max(0, G.para-500); saveG(); bitir('Yakalandın! 500 ₺ ceza.'); }
+    if (d < 7 && !crash && Math.abs(driving ? cspeed : speed) < 3){ speed = cspeed = 0; if (riding || driving) $('mount').onclick();
+      if (!riding && !driving){ kovala = 0; siren && (siren.g.gain.value = 0); polis.rotation.y = Math.atan2(dx,dz); ceza = 5; camYaw = polis.rotation.y + Math.PI; msg('Polis ceza yazıyor...'); } }
     else if (kovala <= 0 || d > 180) bitir('Polisten kaçtın.');
   }, 16);
 }
@@ -5390,7 +5404,7 @@ if (MAPID === 'otoban'){
     const o = driving ? car : riding ? bike : rider;
     let zemin = yuk(o.position.x, o.position.z); if (zemin - y > 1.2) zemin = 0;
     if (zemin >= y - 0.6){ y = zemin; vy = 0; } else { vy -= 20*dt; y = Math.max(zemin, y+vy*dt); }
-    o.position.y += y; camera.position.y += y; camera.updateMatrixWorld();
+    window.ustY = y; o.position.y += y; camera.position.y += y; camera.updateMatrixWorld();
     r10.call(renderer, sh, c);
     o.position.y -= y; camera.position.y -= y;
   };
@@ -5480,7 +5494,7 @@ setTimeout(() => { renderer.shadowMap.enabled = sun.castShadow = false; renderer
     const gaz = !!held.gas, v = gearOf(Math.abs(speed), window.topSpeed || 52).g;
     if (riding && (window.bikeKey === 'pack__MT2024' || window.bikeKey === 'pack__mt07') && audio && gurultu){
       if (gazdi && !gaz && speed > 8) for (let n=0, a=0.04; n<6; n++){ pat(0.3+Math.random()*0.15, a); a += 0.06+Math.random()*0.09; }
-      if (gaz && v > vites){ pat(0.45, 0.01); if (window.bikeKey === 'pack__MT2024' && v <= 3 && wheelie < 0.1) wv += [3.6, 3.2, 2.8][v-1]; }
+      if (gaz && v > vites) pat(0.45, 0.01);
     }
     gazdi = gaz; vites = v;
   }, 80);
