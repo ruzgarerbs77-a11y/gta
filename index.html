@@ -5093,7 +5093,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 28'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 29'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5427,23 +5427,36 @@ if (MAPID === 'yalova' || MAPID === 'otoban'){
 
 // ---------- Cadde trafiği ve yağmur parlaması ----------
 if (MAPID === 'otoban'){
-  const sekil = new THREE.Shape(); [[-2.1,0.35],[2.1,0.35],[2.15,0.85],[1.25,1],[0.55,1.5],[-0.85,1.5],[-1.5,1.05],[-2.15,0.95]].forEach(([x,y],n) => sekil[n ? 'lineTo' : 'moveTo'](x,y));
-  const govde = new THREE.ExtrudeGeometry(sekil,{depth:1.7, bevelEnabled:true, bevelSize:0.08, bevelThickness:0.08, bevelSegments:2}).translate(0,0,-0.85).rotateY(-Math.PI/2);
-  const teker = new THREE.CylinderGeometry(0.36,0.36,1.94,14).rotateZ(Math.PI/2), cam_ = new THREE.BoxGeometry(1.9,0.36,1.25), lastik_ = renkli(0x101012);
-  const arac = [0xfacc15,0xf1f5f9,0x1f2937,0x9ca3af,0xb91c1c,0x1d4ed8,0xfacc15,0xe5e7eb,0x111827,0x64748b].map((c,n) => { const a = new THREE.Group();
-    a.add(new THREE.Mesh(govde, renkli(c))); const cm = new THREE.Mesh(cam_, renkli(0x1e293b)); cm.position.set(0,1.2,-0.12); a.add(cm);
-    for (const z of [-1.35,1.35]){ const t = new THREE.Mesh(teker, lastik_); t.position.set(0,0.36,z); a.add(t); }
-    const ek = (renk_,x,y,z,w,h,d) => { const m = new THREE.Mesh(BOX, renkli(renk_)); m.position.set(x,y,z); m.scale.set(w,h,d); a.add(m); };
-    for (const x of [-0.6,0.6]){ ek(0xfffbe6,x,0.75,2.2,0.38,0.16,0.08); ek(0xef4444,x,0.8,-2.2,0.38,0.16,0.08); } for (const x of [-1.02,1.02]) ek(0x111827,x,1.1,0.55,0.22,0.14,0.18);
-    for (const x of [-0.96,0.96]) ek(c,x,1.22,-0.2,0.05,0.4,0.09); ek(0xf8fafc,0,0.52,-2.24,0.6,0.15,0.03); if (c === 0xfacc15){ ek(0xfacc15,0,1.66,-0.2,0.55,0.18,0.25); ek(0x111827,0,0.7,0,2,0.1,2.4); }
-    const yon = n%2 ? -1 : 1; a.position.set(yon > 0 ? (n%4 ? 79 : 86) : (n%4 === 1 ? 94 : 101), 0, -180+n*37); a.rotation.y = yon > 0 ? 0 : Math.PI; a.userData.yon = yon; scene.add(a); return a; });
+  const arac = [];
+  loader.load('cars_kit_pack.glb', gl => { gl.scene.updateMatrixWorld(true); const ham = [];
+    gl.scene.traverse(m => { if (!m.isMesh) return;
+      const ileri = new THREE.Vector3(0,1,0).transformDirection(m.matrixWorld), ust = new THREE.Vector3(0,0,1).transformDirection(m.matrixWorld), yan = new THREE.Vector3().crossVectors(ust, ileri);
+      const g = m.geometry.clone().applyMatrix4(m.matrixWorld).applyMatrix4(new THREE.Matrix4().makeBasis(yan, ust, ileri).transpose()); g.computeBoundingBox();
+      const b = g.boundingBox; g.translate(-(b.min.x+b.max.x)/2, -b.min.y, -(b.min.z+b.max.z)/2); g.computeBoundingBox(); ham.push({g, mat:m.material}); });
+    if (!ham.length) return;
+    const boy = ham.map(h => h.g.boundingBox.max.z*2).sort((a,b) => a-b)[ham.length>>1], k = 4.5/boy;
+    for (const h of ham){ h.g.scale(k,k,k); h.g.computeBoundingBox(); }
+    for (let n=0;n<28;n++){ const h = ham[n % ham.length], a = new THREE.Mesh(h.g, h.mat), e = h.g.boundingBox;
+      const u = a.userData = {hw:e.max.x, hl:e.max.z, hiz:0};
+      if (n < 8){ const yon = n%4 < 2 ? 1 : -1; u.hiz = 9; a.position.set([82,87,93,98][n%4], 0.12, -190+n*47); a.rotation.y = yon > 0 ? 0 : Math.PI; }
+      else if (n < 18){ const sag = n%2; a.position.set(sag ? 103 : 77, 0.12, -230+(n-8)*46 + (sag ? 11 : 0)); a.rotation.y = sag ? Math.PI : 0; }
+      else { a.position.set(n%2 ? 22 + (n%3)*9 : 142 + (n%3)*9, 0.05, (n-22)*60 + 6); a.rotation.y = n%2 ? Math.PI/2 : -Math.PI/2; }
+      scene.add(a); arac.push(a); } }, undefined, () => msg('cars_kit_pack.glb bulunamadı.'));
   const su = new THREE.MeshBasicMaterial({color:0xbfd8ee, transparent:true, opacity:0.28, depthWrite:false}), halka = new THREE.CircleGeometry(1,16).rotateX(-Math.PI/2);
   const birikinti = Array.from({length:40}, (_,n) => { const m = new THREE.Mesh(halka, su); m.position.set(76 + (n*7.3)%28, 0.17, -140+n*7); m.scale.set(0.6+(n%4)*0.4, 1, 1+(n%3)); scene.add(m); return m; });
   let once_ = performance.now();
   setInterval(() => { const now = performance.now(), dt = Math.min((now-once_)/1000, 0.05); once_ = now;
     const o = (driving ? car : riding ? bike : rider).position, islak_ = GRIP < 1 && GRIP >= 0.5;
-    for (const a of arac){ const y = a.userData.yon, on = (o.z - a.position.z)*y; if (!(Math.abs(o.x - a.position.x) < 2 && on > 0 && on < 9)) a.position.z += y*10*dt;
-      if (a.position.z - o.z > 185) a.position.z -= 370; else if (o.z - a.position.z > 185) a.position.z += 370; }
+    const p_ = (driving ? car : riding ? bike : rider).position, r_ = driving ? 1.1 : riding ? 0.5 : 0.3, boy_ = driving ? 1.9 : riding ? 0.8 : 0.3;
+    for (const a of arac){ const u = a.userData, fz = Math.cos(a.rotation.y), fx = Math.sin(a.rotation.y);
+      if (u.hiz){ const ileri = (p_.x - a.position.x)*fx + (p_.z - a.position.z)*fz, yanal = Math.abs((p_.x - a.position.x)*fz - (p_.z - a.position.z)*fx);
+        if (!(yanal < 2.4 && ileri > 0 && ileri < u.hl + boy_ + 5)) a.position.z += fz*u.hiz*dt; }
+      if (a.position.z - o.z > 235) a.position.z -= 460; else if (o.z - a.position.z > 235) a.position.z += 460;
+      // içinden geçilmez: en az giren yöne geri it
+      const dx = p_.x - a.position.x, dz = p_.z - a.position.z; let lx = dx*fz - dz*fx, lz = dx*fx + dz*fz;
+      const gx = u.hw + r_ - Math.abs(lx), gz = u.hl + (Math.abs(fx) > 0.5 ? r_ : boy_) - Math.abs(lz);
+      if (gx > 0 && gz > 0){ if (gx < gz) lx += Math.sign(lx || 1)*gx; else { lz += Math.sign(lz || 1)*gz; speed *= 0.2; cspeed *= 0.2; }
+        p_.x = a.position.x + lx*fz + lz*fx; p_.z = a.position.z - lx*fx + lz*fz; } }
     for (const m of birikinti){ let kalite_ = '1'; try{ kalite_ = JSON.parse(localStorage.getItem('gfx'))?.qual ?? '1'; }catch(e){} m.visible = islak_ && kalite_ !== '0'; if (m.position.z - o.z > 140) m.position.z -= 280; else if (o.z - m.position.z > 140) m.position.z += 280; }
   }, 16);
 }
@@ -5530,12 +5543,26 @@ setInterval(() => { if (!riding || window.bikeKey !== 'pack__faggio_hi') return;
     m.material.map = canvasTex(256,64,g => { g.fillStyle = '#fff'; g.fillRect(0,0,256,64); g.fillStyle = '#1d4ed8'; g.fillRect(0,0,26,64); g.fillStyle = '#000'; g.font = 'bold 36px system-ui'; g.textAlign = 'center'; g.fillText(window.plakaYazi,141,45,220); }); m.material.needsUpdate = true; } };
   pl.value = oku('plaka'); pl.onchange = takPlaka; setTimeout(takPlaka, 2000);
   // yalnız kurucu: npc1.glb karakteri (yürürken)
-  let npc = null, mix = null, acik = false, klip = {}, simdi = '', yer = V(), son_ = performance.now();
-  const kb = dugme_('Karakter: npc1', () => { acik = !acik; if (acik && !npc) loader.load('npc1.glb', gl => { npc = gl.scene; const h = new THREE.Box3().setFromObject(npc).getSize(V()).y; npc.scale.multiplyScalar(1.75/h); scene.add(npc);
-    mix = new THREE.AnimationMixer(npc); for (const a of gl.animations){ if (/walk|run|yur/i.test(a.name)) klip.yuru ||= mix.clipAction(a); else if (/idle|stand|dur/i.test(a.name)) klip.dur ||= mix.clipAction(a); } klip.dur ||= gl.animations[0] && mix.clipAction(gl.animations[0]); }, undefined, () => { acik = false; msg('npc1.glb bulunamadı.'); }); });
-  setInterval(() => { const now = performance.now(), dt = (now-son_)/1000; son_ = now; const goster = acik && npc && !riding && !driving; rider.visible = !goster; if (!npc) return; npc.visible = !!goster; if (!goster) return;
-    const yurur = rider.position.distanceTo(yer) > 0.005; yer.copy(rider.position); npc.position.copy(rider.position); npc.rotation.y = rider.rotation.y;
-    const ad = yurur && klip.yuru ? 'yuru' : 'dur'; if (ad !== simdi && klip[ad]){ klip[simdi]?.fadeOut(0.2); klip[ad].reset().fadeIn(0.2).play(); simdi = ad; } mix.update(dt); }, 30);
+  let npc = null, acik = false, uzuv = null, faz = 0, yer = V(), son_ = performance.now();
+  const kur_ = gl => { gl.scene.updateMatrixWorld(true); const parca = []; gl.scene.traverse(m => { if (!m.isMesh) return; const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld); g.computeBoundingBox(); parca.push({g, mat:m.material}); });
+    const B = new THREE.Box3(); parca.forEach(q => B.union(q.g.boundingBox)); const H = B.max.y - B.min.y, k = 1.75/H, c = B.getCenter(V()), en = Math.max(...parca.map(q => q.g.boundingBox.max.x - q.g.boundingBox.min.x))*k;
+    npc = new THREE.Group(); const grup = (x,y) => { const o = new THREE.Group(); o.position.set(x,y,0); npc.add(o); return o; };
+    uzuv = {bacak:[grup(-0.12,1), grup(0.12,1)], kol:[grup(-0.22,1.17), grup(0.22,1.17)], govde:grup(0,0)};
+    for (const q of parca){ q.g.translate(-c.x, -B.min.y, -c.z); q.g.scale(k,k,k); q.g.computeBoundingBox(); const b = q.g.boundingBox;
+      const tur_ = b.max.y < 1.05 ? 'bacak' : b.max.x - b.min.x > en*0.9 ? 'kol' : '';
+      if (!tur_){ uzuv.govde.add(new THREE.Mesh(q.g, q.mat)); continue; }
+      const p = q.g.attributes.position;
+      for (const yan of [0,1]){ const ids = []; for (let t=0;t<p.count;t+=3) if ((p.getX(t)+p.getX(t+1)+p.getX(t+2) > 0 ? 1 : 0) === yan) ids.push(t,t+1,t+2); if (!ids.length) continue;
+        const g = new THREE.BufferGeometry(); for (const [ad,a] of Object.entries(q.g.attributes)){ const d = new Float32Array(ids.length*a.itemSize); ids.forEach((i,n) => { for (let m=0;m<a.itemSize;m++) d[n*a.itemSize+m] = a.getComponent(i,m); }); g.setAttribute(ad, new THREE.BufferAttribute(d, a.itemSize)); }
+        const o = uzuv[tur_][yan]; g.translate(-o.position.x, -o.position.y, 0); o.add(new THREE.Mesh(g, q.mat)); } }
+    scene.add(npc); };
+  const kb = dugme_('Karakter: npc1', () => { acik = !acik; if (acik && !npc) loader.load('npc1.glb', kur_, undefined, () => { acik = false; msg('npc1.glb bulunamadı.'); }); });
+  setInterval(() => { const now = performance.now(), dt = Math.min((now-son_)/1000, 0.1); son_ = now; const goster = acik && npc && !driving; rider.visible = !goster; if (!npc) return; npc.visible = !!goster; if (!goster) return;
+    const yurur = !riding && rider.position.distanceTo(yer) > 0.005; yer.copy(rider.position); faz = yurur ? faz + dt*8 : 0;
+    if (riding){ hips.getWorldPosition(npc.position); rider.getWorldQuaternion(npc.quaternion); npc.position.sub(V(0,1,0).applyQuaternion(npc.quaternion)); }
+    else { npc.position.copy(rider.position); npc.rotation.set(0, rider.rotation.y, 0); }
+    for (const i of [0,1]){ const s_ = Math.sin(faz + i*Math.PI); uzuv.bacak[i].rotation.x = riding ? -1.35 : s_*0.6; uzuv.kol[i].rotation.x = riding ? -0.9 : -s_*0.45; }
+    uzuv.govde.rotation.x = 0; }, 16);
   dugme_('Oyuna devam et', () => carBox.hidden = true);
   document.body.append(bar);
   let acikti = false;
