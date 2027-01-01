@@ -5033,7 +5033,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 21'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 22'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5263,78 +5263,11 @@ if (!MAP){
   setInterval(() => { const h = Math.floor(G.dk/60)%24; isiklar.visible = h >= 19 || h < 6; }, 1000);
 }
 
-// ---------- Otoban: trafik, polis, sonsuz yol ----------
-if (MAPID === 'otoban'){
-  const trafik = [], SERIT = [79,86,94,101];
-  const olcek = (kok, boy) => { const g = new THREE.Group(), ic = new THREE.Group(); ic.add(kok); g.add(ic);
-    let b = new THREE.Box3().setFromObject(ic), e = b.getSize(V()); if (e.x > e.z) ic.rotation.y = -Math.PI/2;
-    b = new THREE.Box3().setFromObject(ic); ic.scale.setScalar(boy/b.getSize(V()).z); b = new THREE.Box3().setFromObject(ic); const c = b.getCenter(V()); ic.position.set(-c.x,-b.min.y,-c.z); return g; };
-  const tekArac = kok => {
-    kok.updateMatrixWorld(true); const parca = [];
-    kok.traverse(o => { if (!o.isMesh) return; const ham = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, g = new THREE.BufferGeometry();
-      for (const ad of ['position','normal','uv','color']){ const a = ham.attributes[ad]; if (!a) continue; const d = new Float32Array(a.count*a.itemSize);
-        for (let i=0;i<a.count;i++) for (let c=0;c<a.itemSize;c++) d[i*a.itemSize+c] = a.getComponent(i,c); g.setAttribute(ad, new THREE.BufferAttribute(d, a.itemSize)); }
-      g.applyMatrix4(o.matrixWorld); parca.push({g, m:o.material}); });
-    const B = new THREE.Box3(); parca.forEach(q => { q.g.computeBoundingBox(); B.union(q.g.boundingBox); });
-    const e = B.getSize(V()), hucre = Math.max(e.x, e.z)/150, dolu = new Map();
-    for (const q of parca){ const a = q.g.attributes.position; q.k = [];
-      for (let t=0;t<a.count;t+=3){ const k = Math.floor((a.getX(t)+a.getX(t+1)+a.getX(t+2))/3/hucre) + ',' + Math.floor((a.getZ(t)+a.getZ(t+1)+a.getZ(t+2))/3/hucre); q.k.push(k); dolu.set(k, (dolu.get(k)||0)+1); } }
-    const ada = new Map(); let en = 0, sec = 0, no = 0;
-    for (const bas of dolu.keys()){ if (ada.has(bas)) continue; no++; const yig = [bas]; ada.set(bas, no); let say = 0;
-      while (yig.length){ const k = yig.pop(); say += dolu.get(k); const [x,z] = k.split(',').map(Number);
-        for (let dx=-1;dx<=1;dx++) for (let dz=-1;dz<=1;dz++){ const y = (x+dx)+','+(z+dz); if (dolu.has(y) && !ada.has(y)){ ada.set(y, no); yig.push(y); } } }
-      if (say > en){ en = say; sec = no; } }
-    const grup = new THREE.Group();
-    for (const q of parca){ const ids = []; q.k.forEach((k,t) => { if (ada.get(k) === sec) ids.push(t*3, t*3+1, t*3+2); }); if (!ids.length) continue; const g = new THREE.BufferGeometry();
-      for (const [ad,a] of Object.entries(q.g.attributes)){ const d = new Float32Array(ids.length*a.itemSize); ids.forEach((i,n) => { for (let c=0;c<a.itemSize;c++) d[n*a.itemSize+c] = a.array[i*a.itemSize+c]; }); g.setAttribute(ad, new THREE.BufferAttribute(d, a.itemSize)); }
-      if (!g.attributes.normal) g.computeVertexNormals(); grup.add(new THREE.Mesh(g, q.m)); }
-    return grup;
-  };
-  let polis = null, kovala = 0, siren = null, son = performance.now(), ceza = 0, git = 0, model_ = null;
-  const poliseCevir = () => { if (!model_) return; trafik.forEach((a,n) => { if (n%7 !== 3 || a.userData.polis) return; a.userData.polis = true; a.clear(); a.add(model_.clone()); }); };
-  loader.load('cars_kit_pack.glb', gl => {
-    gl.scene.updateMatrixWorld(true); const m = []; gl.scene.traverse(o => o.isMesh && m.push(o));
-    const hazir = []; for (let n=0;n<24;n++){ const y = (hazir[n % m.length] ||= tekArac(m[n % m.length])).clone();
-      const a = olcek(y, 4.3); a.children[0].rotation.y += Math.PI; a.children[0].position.x *= -1; a.children[0].position.z *= -1; a.position.set(SERIT[n%4], 0, -110 + n*16.25); a.userData.hiz = 18 + (n%4)*0.5; scene.add(a); trafik.push(a); } poliseCevir();
-  }, undefined, () => msg('cars_kit_pack.glb yüklenemedi.'));
-  const lamba = [0xff0000,0x0044ff].map((c,n) => { const m = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({color:c})); m.scale.set(0.5,0.22,0.35); m.position.set(n ? 0.3 : -0.3, 1.9, 0.2); return m; });
-  const isik = new THREE.PointLight(0xff0000, 40, 18); isik.position.y = 2.5;
-  loader.load('pack__police2.glb', gl => { polis = olcek(tekArac(gl.scene), 4.4); { const ic = polis.children[0]; ic.rotation.y += Math.PI; ic.position.x *= -1; ic.position.z *= -1; model_ = ic.clone(); poliseCevir(); } const tepe = new THREE.Box3().setFromObject(polis).max.y; lamba.forEach(l => { l.position.y = tepe; l.scale.set(0.35,0.1,0.25); }); polis.add(...lamba); polis.visible = false; scene.add(polis); });
-  const sirenKur = () => { if (siren || !audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; g.gain.value = 0; o.connect(g).connect(audio.destination); o.start(); siren = {o,g}; };
-  const bitir = yazi => { kovala = 0; polis.visible = false; siren && (siren.g.gain.value = 0); msg(yazi); };
-  setInterval(() => {
-    const now = performance.now(), dt = Math.min((now-son)/1000, 0.1); son = now;
-    const ben = driving ? car : riding ? bike : rider, p = ben.position;
-    if (Math.abs(p.z) > 960){ const d = -Math.sign(p.z)*960; for (const o of [p, camera.position, ...trafik.map(a => a.position), ...(polis ? [polis.position] : [])]) o.z += d; }
-    for (const a of trafik){
-      a.position.z += a.userData.hiz*dt;
-      if (a.position.z - p.z > 260) a.position.z -= 390; else if (p.z - a.position.z > 130) a.position.z += 390;
-      a.visible = Math.abs(p.z - a.position.z) < 150;
-      if ((window.ustY || 0) > 3) continue;
-      const dx = p.x-a.position.x, dz = p.z-a.position.z;
-      if ((driving || riding) && Math.abs(dx) < (driving ? 1.8 : 1.05) && Math.abs(dz) < 4){
-        const W = driving ? 1.8 : 1.05; if (Math.abs(dz)/4 > Math.abs(dx)/W){ p.z = a.position.z + Math.sign(dz || -1)*4.05; speed = cspeed = a.userData.hiz*0.5; } else { p.x = a.position.x + Math.sign(dx || 1)*(W+0.05); speed *= 0.85; cspeed *= 0.85; }
-        if (polis && !kovala && !ceza && !git){ kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Kaza yaptın, polis peşinde!'); }
-      }
-    }
-    if (polis && !kovala && !ceza && !git && (driving || riding) && Math.abs(driving ? cspeed : speed) > 50 && now > (window.radar || 0)){ window.radar = now + 90000; kovala = 45; polis.position.set(p.x, 0, p.z-45); polis.visible = true; sirenKur(); msg('Radar! Polis peşinde.'); }
-    if (ceza || git){
-      const h = polis.rotation.y, fx = Math.sin(h), fz = Math.cos(h);
-      if (ceza){ ceza -= dt; rider.position.set(polis.position.x + fx*3.4, 0, polis.position.z + fz*3.4); rider.rotation.set(0, h + Math.PI, 0); walkPose(0, 0); $('mount').hidden = true;
-        if (ceza <= 0){ ceza = 0; git = 5; if (!G.kurucu) G.para = Math.max(0, G.para-500); saveG(); $('mount').hidden = false; msg('Ceza kesildi: 500 ₺. Polis gidiyor.'); polis.position.x += fz*3.5; polis.position.z -= fx*3.5; } }
-      else { git -= dt; polis.position.x += fx*18*dt; polis.position.z += fz*18*dt; if (git <= 0){ git = 0; polis.visible = false; } }
-      return;
-    }
-    if (!kovala || !polis) return;
-    kovala -= dt; const dx = p.x-polis.position.x, dz = p.z-polis.position.z, d = Math.hypot(dx,dz);
-    const h = Math.min(d, (d > 60 ? 55 : 30)*dt); if (d > 4){ polis.position.x += dx/d*h; polis.position.z += dz/d*h; polis.rotation.y = Math.atan2(dx,dz); }
-    const yan = Math.floor(now/180)%2; lamba[0].visible = !!yan; lamba[1].visible = !yan; isik.color.set(yan ? 0xff0000 : 0x0044ff);
-    if (siren){ siren.o.frequency.setTargetAtTime(1000 + 380*Math.sin(now/240), audio.currentTime, 0.02); siren.g.gain.value = 0.11; }
-    if (d < 7 && !crash && Math.abs(driving ? cspeed : speed) < 3){ speed = cspeed = 0; if (riding || driving) $('mount').onclick();
-      if (!riding && !driving){ kovala = 0; siren && (siren.g.gain.value = 0); polis.rotation.y = Math.atan2(dx,dz); ceza = 5; camYaw = polis.rotation.y + Math.PI; msg('Polis ceza yazıyor...'); } }
-    else if (kovala <= 0 || d > 180) bitir('Polisten kaçtın.');
-  }, 16);
-}
+// ---------- Otoban: boş, sonsuz yol ----------
+if (MAPID === 'otoban') setInterval(() => {
+  const p = (driving ? car : riding ? bike : rider).position;
+  if (Math.abs(p.z) > 960){ const d = -Math.sign(p.z)*960; p.z += d; camera.position.z += d; }
+}, 16);
 
 // ---------- BMW tekerlerini gövdeden ayır ----------
 function bmwKes(kok){
