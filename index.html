@@ -351,6 +351,38 @@ function build(){
   body.updateMatrixWorld(true);
 
   const cut = meshList(model).length < 3 ? cutSingle(body, meshList(model)) : null;
+  // MT2024: tekerleri gövdeden ayır, orijinal gösterge camına LCD oturt
+  let mt = null;
+  if (window.bikeKey === 'pack__MT2024') try{
+    const al = (g, ids) => { const y = new THREE.BufferGeometry(); for (const [ad,a] of Object.entries(g.attributes)){ const d = new Float32Array(ids.length*a.itemSize); ids.forEach((i,n) => { for (let c=0;c<a.itemSize;c++) d[n*a.itemSize+c] = a.getComponent(i,c); }); y.setAttribute(ad, new THREE.BufferAttribute(d, a.itemSize)); } return y; };
+    const liste = meshList(model), ilk = liste[0].matrixWorld, olcek_ = holder.scale.x;
+    const cam = model.getObjectByName('skel_High_0_37');
+    if (cam){ const g = cam.geometry.index ? cam.geometry.toNonIndexed() : cam.geometry, a = g.attributes.position, ids = [];
+      for (let t=0;t<a.count;t+=3){ const y = (a.getY(t)+a.getY(t+1)+a.getY(t+2))/3, z = (a.getZ(t)+a.getZ(t+1)+a.getZ(t+2))/3; if (y > 0.45 && y < 0.68 && z > 0.45) ids.push(t,t+1,t+2); }
+      if (ids.length){ const yg = al(g, ids), q = yg.attributes.position, uv = [], dik = i => q.getY(i)*0.56 + q.getZ(i)*0.83;
+        let x0 = 9, x1 = -9, v0 = 9, v1 = -9; for (let i=0;i<q.count;i++){ x0 = Math.min(x0,q.getX(i)); x1 = Math.max(x1,q.getX(i)); v0 = Math.min(v0,dik(i)); v1 = Math.max(v1,dik(i)); }
+        for (let i=0;i<q.count;i++){ uv.push((q.getX(i)-x0)/(x1-x0), (dik(i)-v0)/(v1-v0)); q.setXYZ(i, q.getX(i), q.getY(i)-0.0016*0.83, q.getZ(i)+0.0016*0.56); }
+        yg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); yg.applyMatrix4(cam.matrixWorld); body.userData.lcd = yg; } }
+    const AKS = [[0.84,-0.18,0.31,'on'],[-0.64,-0.165,0.325,'arka']];
+    const pivot = AKS.map(([y,z,R,ad]) => { const o = new THREE.Group(); o.name = ad; o.position.set(0,y,z).applyMatrix4(ilk); o.radius = R*olcek_; body.add(o); o.updateMatrixWorld(true); return o; });
+    for (const m of liste){
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, a = g.attributes.position, kok = [], anahtar = new Map(), tri = [];
+      const bul_ = i => { while (kok[i] !== i) i = kok[i] = kok[kok[i]]; return i; };
+      for (let t=0;t<a.count;t+=3){ const r = [0,1,2].map(c => { const k = Math.round(a.getX(t+c)*2000)+','+Math.round(a.getY(t+c)*2000)+','+Math.round(a.getZ(t+c)*2000); let n = anahtar.get(k); if (n === undefined){ n = kok.length; kok.push(n); anahtar.set(k,n); } return n; });
+        const x = bul_(r[0]); kok[bul_(r[1])] = x; kok[bul_(r[2])] = x; tri.push(r[0]); }
+      const ada = new Map(); tri.forEach((n,t) => { const k = bul_(n); if (!ada.has(k)) ada.set(k, []); ada.get(k).push(t*3, t*3+1, t*3+2); });
+      const ayri = [[],[]], kalan = [];
+      for (const ids of ada.values()){ let hangi = -1;
+        AKS.forEach(([cy,cz,R],n) => { let en = 0, az = 9, ya = 9, yb = -9, za = 9, zb = -9, xm = 0;
+          for (const i of ids){ const y = a.getY(i), z = a.getZ(i), d = Math.hypot(y-cy, z-cz); en = Math.max(en,d); az = Math.min(az,d); xm = Math.max(xm, Math.abs(a.getX(i))); ya = Math.min(ya,y); yb = Math.max(yb,y); za = Math.min(za,z); zb = Math.max(zb,z); }
+          if (en <= R*1.03 && xm <= 0.16 && ((Math.hypot((ya+yb)/2-cy, (za+zb)/2-cz) < 0.035 && Math.min(yb-ya, zb-za) > R*0.25) || az > R*0.62)) hangi = n; });
+        const hedef = hangi < 0 ? kalan : ayri[hangi]; for (const i of ids) hedef.push(i); }
+      if (!ayri[0].length && !ayri[1].length) continue;
+      ayri.forEach((ids,n) => { if (!ids.length) return; const q = new THREE.Mesh(al(g, ids), m.material); q.position.copy(m.position); q.quaternion.copy(m.quaternion); q.scale.copy(m.scale); m.parent.add(q); q.updateMatrixWorld(true); pivot[n].attach(q); });
+      if (kalan.length) m.geometry = al(g, kalan); else m.removeFromParent();
+    }
+    pivot.sort((a,b) => b.position.z - a.position.z); mt = {front:pivot[0], rear:pivot[1]};
+  }catch(e){ window.hataYaz(e); }
   const meshes = meshList(model);
   const group = (list, name) => {
     if (!list.length) return null;
@@ -383,7 +415,7 @@ function build(){
     peg.position.set((i ? 1 : -1)*num('pegX')*L, num('pegY')*L, num('pegZ')*L);
     body.add(peg);
   });
-  const front = cut ? cut.front : group(chosen('front'), 'on'), rear = cut ? cut.rear : group(chosen('rear'), 'arka');
+  const front = mt ? mt.front : cut ? cut.front : group(chosen('front'), 'on'), rear = mt ? mt.rear : cut ? cut.rear : group(chosen('rear'), 'arka');
   wheels = [front, rear].filter(Boolean);
   if (['mt09suikast','xmax-compressed-compressed'].includes(window.bikeKey)) wheels = ['on_teker','arka_teker'].map(n => { const m = bike.getObjectByName(n); if (!m) return null; if (m.parent.userData.pivot) return m.parent;
     bike.updateMatrixWorld(true); const p = new THREE.Group(); p.userData.pivot = 1; p.position.copy(body.worldToLocal(new THREE.Box3().setFromObject(m).getCenter(V()))); body.add(p); p.updateMatrixWorld(true); p.attach(m); return p; }).filter(Boolean);
@@ -421,6 +453,7 @@ function build(){
   }catch(e){ window.hataYaz(e); }
   lift.position.set(0, 0, rearZ);
   body.position.set(0, 0, -rearZ);
+  if (body.userData.lcd && window.lcdMat){ const o = new THREE.Mesh(body.userData.lcd, window.lcdMat()); o.position.y = -bikeDrop(); body.add(o); }
   lift.add(body);
   if (riding) seatRider();
 
@@ -5033,7 +5066,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 22'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 23'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5390,6 +5423,20 @@ setInterval(() => {
     onceki = !!held.clutch;
     if (debriyajla){ gazsiz = held.gas ? 0 : gazsiz + 0.03; if (!held.wheelie || gazsiz > 1.2){ held.wheelie = false; debriyajla = false; } }
   }, 30);
+}
+
+// ===== MT2024 orijinal gösterge ekranı =====
+{ let mat = null, cv, g, tex;
+  window.lcdMat = () => { if (mat) return mat; cv = document.createElement('canvas'); cv.width = 384; cv.height = 104; g = cv.getContext('2d'); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    mat = new THREE.MeshBasicMaterial({map:tex, fog:false, toneMapped:false, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2}); ciz(); return mat; };
+  const ciz = () => { if (!g) return; const v = riding ? Math.abs(speed) : 0, { g:vites, rev } = gearOf(v, window.topSpeed || 52), dev = riding ? rev : 0;
+    g.fillStyle = '#f6faef'; g.fillRect(0,0,384,104); g.fillStyle = '#0b0f0c';
+    for (let k=0;k<24;k++){ g.globalAlpha = k < dev*24 ? 1 : 0.16; g.fillRect(14+k*15, 6, 11, 16); } g.globalAlpha = 1;
+    g.textAlign = 'center'; g.font = 'bold 13px system-ui'; for (let k=0;k<=12;k+=2) g.fillText(k, 18+k*29, 36);
+    g.textAlign = 'right'; g.font = 'bold 66px monospace'; g.fillText(Math.round(v*3.6), 240, 98); g.textAlign = 'left'; g.font = 'bold 18px system-ui'; g.fillText('km/h', 246, 96);
+    g.strokeStyle = '#0b0f0c'; g.lineWidth = 3; g.strokeRect(20,44,62,54); g.font = 'bold 12px system-ui'; g.fillText('GEAR', 35, 56); g.textAlign = 'center'; g.font = 'bold 38px monospace'; g.fillText(v < 0.6 ? 'N' : vites+1, 51, 92);
+    for (let k=0;k<5;k++) g.fillRect(310+k*11, 48, 8, 34); tex.needsUpdate = true; };
+  setInterval(() => { if (riding) ciz(); }, 100);
 }
 
 // FPS: gölge kapalı, çözünürlük düşük
