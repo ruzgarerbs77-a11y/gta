@@ -352,6 +352,9 @@ function build(){
   if (body) lift.remove(body);
   body = new THREE.Group();
   const model = source.clone(true);
+  if (window.MOTOR[window.bikeKey]) model.traverse(m => { if (!m.isMesh) return; const a = m.geometry.attributes.position; let tasan = false; for (let i=0;i<a.count && !tasan;i++) tasan = Math.abs(a.getX(i)) > 0.7; if (!tasan) return;
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, q = g.attributes.position, ids = []; for (let t=0;t<q.count;t+=3) if (Math.max(Math.abs(q.getX(t)), Math.abs(q.getX(t+1)), Math.abs(q.getX(t+2))) <= 0.7) ids.push(t,t+1,t+2);
+    const y = new THREE.BufferGeometry(); for (const [ad,o] of Object.entries(g.attributes)){ const d = new Float32Array(ids.length*o.itemSize); ids.forEach((i,n) => { for (let c=0;c<o.itemSize;c++) d[n*o.itemSize+c] = o.getComponent(i,c); }); y.setAttribute(ad, new THREE.BufferAttribute(d, o.itemSize)); } m.geometry = y; });
   const holder = new THREE.Group(); holder.add(model); body.add(holder);
 
   holder.rotation.y = yaw;
@@ -5095,7 +5098,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 30'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 31'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5313,14 +5316,18 @@ function cephe(){
 }
 function otobanBlok(B, i, j){
   const k = (c,x,y,z,w,h,d,kati) => { B.add(BOX,renkli(c),x,y,z,w,h,d); if (kati) B.solid(x,z,w,d); };
-  const q = ((j % 8) + 8) % 8, ist = q === 2;
-  if (i === 1){ k(0x8f8a82,30,0.0,30,52,0.04,60); k(0x34363a,30,0.01,30,32,0.04,60);
-    for (const x of [14.3,45.7]) k(0xd6d3cd,x,0.05,30,0.4,0.1,60); for (const x of [29.7,30.3]) k(0xfacc15,x,0.032,30,0.15,0.01,60);
-    for (const x of [22,38]) for (let z=3;z<60;z+=8) k(0xffffff,x,0.032,z,0.15,0.01,3.5);
-    for (const x of [13,47]) for (let z=4;z<60;z+=6){ k(0x1f2937,x,0.55,z,0.18,0.9,0.18); k(0xfacc15,x,0.92,z,0.2,0.1,0.2); }
+  const q = ((j % 8) + 8) % 8, ist = q === 2, bag = ((j % 4) + 4) % 4 === 0;
+  const yol = (renk, kat, x,z,w,d) => { const m = (window.yolMat ||= {})[renk] ||= new THREE.MeshLambertMaterial({color:renk, polygonOffset:true, polygonOffsetFactor:-kat, polygonOffsetUnits:-kat*8}); B.add(BOX, m, x, 0.015 + kat*0.007, z, w, 0.012, d); };
+  if (bag && i >= 1 && i <= 3){ yol(0x303236, 4, 30, 6.5, 60, 13); for (let x=2;x<60;x+=8) yol(0xfafafa, 5, x, 6.5, 3.5, 0.2); }
+  if (i === 3){ yol(0x2b2d31, 2, 30,30,46,60); for (const x of [8,52]) yol(0xf5f5f4, 3, x,30,0.3,60); for (const x of [16.5,43.5]) for (let z=3;z<60;z+=8) yol(0xf5f5f4, 3, x,z,0.18,4);
+    const z0 = bag ? 14 : 0; k(0x9ca3af,30,0.5,(z0+60)/2,0.6,1,60-z0,true); if (bag) B.sign('E-5','#1d4ed8',54,3.5,15,0,5,1.6); return; }
+  if (i === 1){ yol(0x8f8a82,1,30,30,52,60); yol(0x34363a,2,30,30,32,60);
+    for (const x of [14.3,45.7]) k(0xd6d3cd,x,0.05,30,0.4,0.1,60); for (const x of [29.7,30.3]) yol(0xfacc15,3,x,30,0.15,60);
+    for (const x of [22,38]) for (let z=3;z<60;z+=8) yol(0xffffff,3,x,z,0.15,3.5);
+    for (const x of [13,47]) for (let z=(bag ? 16 : 4);z<60;z+=6){ k(0x1f2937,x,0.55,z,0.18,0.9,0.18); k(0xfacc15,x,0.92,z,0.2,0.1,0.2); }
     for (const x of [9,51]) for (const z of [24,44]){ k(0x5b3a1e,x,1.5,z,0.35,3,0.35,true); B.add(new THREE.SphereGeometry(1.7,8,6),renkli(0x3f7a38),x,3.9,z,1,1,1); }
     for (let x=13;x<=47;x+=1.7) k([0xdc2626,0xfacc15,0x2563eb,0xf8fafc][Math.round(x)%4],x,6.15,40,0.6,0.45,0.04);
-    for (const x of [11.5,48.5]){ k(0x2f3336,x,3,8,0.18,6,0.18,true); k(0xfff1b8,x,6,8,0.7,0.3,0.7); } k(0x222222,30,6.4,40,37,0.04,0.04);
+    for (const x of [11.5,48.5]){ k(0x2f3336,x,3,17,0.18,6,0.18,true); k(0xfff1b8,x,6,17,0.7,0.3,0.7); } k(0x222222,30,6.4,40,37,0.04,0.04);
     return; }
   if (i === 2 && ist){ k(0x3f4147,12,0.0,30,48,0.04,56); for (let x=6;x<=34;x+=4) k(0xffffff,x,0.022,50,0.15,0.01,7); B.sign('OTOPARK','#1d4ed8',2,3,30,Math.PI/2,7,1.4); return; }
   [10,50].forEach((x,a) => { for (let n=0;n<3;n++){ const v = Math.abs(i*7+j*3+n*5+a*2) % 6, h = 11 + (v*3+n*2)%7, z = 20+n*15;
@@ -5438,11 +5445,12 @@ if (MAPID === 'otoban'){
     if (!ham.length) return;
     const boy = ham.map(h => h.g.boundingBox.max.z*2).sort((a,b) => a-b)[ham.length>>1], k = 4.5/boy;
     for (const h of ham){ h.g.scale(k,k,k); h.g.computeBoundingBox(); }
-    for (let n=0;n<36;n++){ const h = ham[n % ham.length], a = new THREE.Mesh(h.g, h.mat), e = h.g.boundingBox;
+    for (let n=0;n<64;n++){ const h = ham[n % ham.length], a = new THREE.Mesh(h.g, h.mat), e = h.g.boundingBox;
       const u = a.userData = {hw:e.max.x, hl:e.max.z, hiz:0};
-      if (n < 18){ const yon = n%4 < 2 ? 1 : -1; u.hiz = 9; a.position.set([82,87,93,98][n%4], 0.12, -220+n*26); a.rotation.y = yon > 0 ? 0 : Math.PI; }
-      else if (n < 28){ const sag = n%2; a.position.set(sag ? 103 : 77, 0.12, -230+(n-18)*46 + (sag ? 11 : 0)); a.rotation.y = sag ? Math.PI : 0; }
-      else { a.position.set(n%2 ? 22 + (n%3)*9 : 142 + (n%3)*9, 0.05, (n-32)*60 + 6); a.rotation.y = n%2 ? Math.PI/2 : -Math.PI/2; }
+      if (n < 30){ u.hiz = 17; a.position.set([82,87,93,98][n%4], 0.03, -234+n*15.6); a.rotation.y = n%4 < 2 ? 0 : Math.PI; }
+      else if (n < 40){ const sag = n%2; a.position.set(sag ? 103 : 77, 0.03, -230+(n-30)*46 + (sag ? 11 : 0)); a.rotation.y = sag ? Math.PI : 0; }
+      else if (n < 48){ a.position.set(22 + (n%3)*9, 0.03, (n-44)*60 + 20); a.rotation.y = n%2 ? Math.PI/2 : -Math.PI/2; }
+      else { u.hiz = 26; a.position.set([196,203,217,224][n%4], 0.03, -234+(n-48)*29); a.rotation.y = n%4 < 2 ? 0 : Math.PI; }
       scene.add(a); arac.push(a); } }, undefined, () => msg('cars_kit_pack.glb bulunamadı.'));
   const su = new THREE.MeshBasicMaterial({color:0xbfd8ee, transparent:true, opacity:0.28, depthWrite:false}), halka = new THREE.CircleGeometry(1,16).rotateX(-Math.PI/2);
   const birikinti = Array.from({length:40}, (_,n) => { const m = new THREE.Mesh(halka, su); m.position.set(76 + (n*7.3)%28, 0.045, -140+n*7); m.scale.set(0.6+(n%4)*0.4, 1, 1+(n%3)); scene.add(m); return m; });
@@ -5458,13 +5466,13 @@ if (MAPID === 'otoban'){
     for (const a of arac){ const u = a.userData, fz = Math.cos(a.rotation.y), fx = Math.sin(a.rotation.y);
       if (u.hiz){ const ileri = (p_.x - a.position.x)*fx + (p_.z - a.position.z)*fz, yanal = Math.abs((p_.x - a.position.x)*fz - (p_.z - a.position.z)*fx);
         const cizgi = (((-fz*a.position.z) % 180) + 180) % 180;
-        const dur_ = (kirmizi && cizgi > u.hl && cizgi < u.hl + 3) || arac.some(b => { if (b === a || !b.userData.hiz || Math.abs(b.position.x - a.position.x) > 1) return false; const f = (b.position.z - a.position.z)*fz; return f > 0 && f < u.hl + b.userData.hl + 2; });
+        const dur_ = (kirmizi && a.position.x < 150 && cizgi > u.hl && cizgi < u.hl + 3) || arac.some(b => { if (b === a || !b.userData.hiz || Math.abs(b.position.x - a.position.x) > 1) return false; const f = (b.position.z - a.position.z)*fz; return f > 0 && f < u.hl + b.userData.hl + 2; });
         if (!dur_ && !(yanal < 2.4 && ileri > 0 && ileri < u.hl + boy_ + 5)) a.position.z += fz*u.hiz*dt; }
       if (a.position.z - o.z > 235) a.position.z -= 460; else if (o.z - a.position.z > 235) a.position.z += 460;
       // içinden geçilmez: en az giren yöne geri it
       const dx = p_.x - a.position.x, dz = p_.z - a.position.z; let lx = dx*fz - dz*fx, lz = dx*fx + dz*fz;
       const gx = u.hw + r_ - Math.abs(lx), gz = u.hl + (Math.abs(fx) > 0.5 ? r_ : boy_) - Math.abs(lz);
-      if (gx > 0 && gz > 0){ if (gx < gz) lx += Math.sign(lx || 1)*gx; else { lz += Math.sign(lz || 1)*gz; speed *= 0.2; cspeed *= 0.2; }
+      if (gx > 0 && gz > 0){ if (riding && !crash && Math.abs(speed) >= 25) startCrash(); if (gx < gz) lx += Math.sign(lx || 1)*gx; else { lz += Math.sign(lz || 1)*gz; speed *= 0.2; cspeed *= 0.2; }
         p_.x = a.position.x + lx*fz + lz*fx; p_.z = a.position.z - lx*fx + lz*fz; } }
     for (const m of birikinti){ let kalite_ = '1'; try{ kalite_ = JSON.parse(localStorage.getItem('gfx'))?.qual ?? '1'; }catch(e){} m.visible = islak_ && kalite_ !== '0'; if (m.position.z - o.z > 140) m.position.z -= 280; else if (o.z - m.position.z > 140) m.position.z += 280; }
   }, 16);
@@ -5562,7 +5570,7 @@ setInterval(() => { if (!riding || window.bikeKey !== 'pack__faggio_hi') return;
 
 { let onceki_ = false; setInterval(() => { const c_ = !!(riding && held.clutch); if (c_ === onceki_) return; onceki_ = window.debriyaj = c_; if (riding) seatRider(); }, 50); }
 
-// ===== Şehre özel harita =====
+// ===== Şehre özel harita (E-5 dahil) =====
 if (MAPID !== 'istanbul'){
   window.sehirHarita = () => { const cam_ = new THREE.OrthographicCamera(-150,150,150,-150,1,600), p = (driving ? car : riding ? bike : rider).position, sis = scene.fog;
     const boyut = renderer.getSize(new THREE.Vector2()); cam_.left *= boyut.x/boyut.y; cam_.right *= boyut.x/boyut.y; cam_.updateProjectionMatrix();
