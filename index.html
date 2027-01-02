@@ -411,6 +411,11 @@ function build(){
       o.position.add(d); o.children.forEach(c_ => c_.position.sub(d)); o.radius = (kt.max.z - kt.min.z)/2; }
     pivot.sort((a,b) => b.position.z - a.position.z); mt = {front:pivot[0], rear:pivot[1]};
   }catch(e){ window.hataYaz(e); }
+  if (window.bikeKey === 'Ktm'){ const ek = model.getObjectByName('skel_High_0_46');
+    if (ek){ const g = ek.geometry.index ? ek.geometry.toNonIndexed() : ek.geometry, a = g.attributes.position, n = V(0,-0.73,0.69).normalize(), u = V(0,0.69,0.73).normalize(), pts = Array.from({length:a.count}, (_,i) => V().fromBufferAttribute(a,i));
+      let x0 = 9, x1 = -9, v0 = 9, v1 = -9; for (const q of pts){ x0 = Math.min(x0,q.x); x1 = Math.max(x1,q.x); v0 = Math.min(v0,q.dot(u)); v1 = Math.max(v1,q.dot(u)); }
+      const y = new THREE.BufferGeometry().setFromPoints(pts.map(q => q.clone().addScaledVector(n, 0.002)));
+      y.setAttribute('uv', new THREE.Float32BufferAttribute(pts.flatMap(q => [(q.x-x0)/(x1-x0), (q.dot(u)-v0)/(v1-v0)]), 2)); y.applyMatrix4(ek.matrixWorld); body.userData.lcd = y; ek.removeFromParent(); } }
   const meshes = meshList(model);
   const group = (list, name) => {
     if (!list.length) return null;
@@ -482,7 +487,7 @@ function build(){
   }catch(e){ window.hataYaz(e); }
   lift.position.set(0, 0, rearZ);
   body.position.set(0, 0, -rearZ);
-  if (body.userData.lcd && window.lcdMat){ const o = new THREE.Mesh(body.userData.lcd, window.lcdMat(window.bikeKey === 'Ktm')); o.position.y = -bikeDrop(); body.add(o); }
+  if (body.userData.lcd && window.lcdMat){ const o = new THREE.Mesh(body.userData.lcd, window.bikeKey === 'Ktm' ? window.ktmMat() : window.lcdMat()); o.position.y = -bikeDrop(); body.add(o); }
   lift.add(body);
   if (riding) seatRider();
 
@@ -5098,7 +5103,7 @@ renderer.render = (sc,c) => {
   r2.call(renderer, sc, c);
 };
 
-{ const v = document.createElement('div'); v.textContent = 'Sürüm 31'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
+{ const v = document.createElement('div'); v.textContent = 'Sürüm 32'; v.style.cssText = 'position:fixed;left:8px;bottom:4px;z-index:90;color:#fff;font:bold 12px system-ui;text-shadow:0 0 4px #000;pointer-events:none'; document.body.append(v); }
 
 // ---------- Ana menü ----------
 { const b = document.createElement('button'); b.textContent = 'Ana menü (harita değiştir)'; b.style.cssText = 'display:block;width:100%;padding:10px;margin:6px 0';
@@ -5329,14 +5334,17 @@ function otobanBlok(B, i, j){
     for (let x=13;x<=47;x+=1.7) k([0xdc2626,0xfacc15,0x2563eb,0xf8fafc][Math.round(x)%4],x,6.15,40,0.6,0.45,0.04);
     for (const x of [11.5,48.5]){ k(0x2f3336,x,3,17,0.18,6,0.18,true); k(0xfff1b8,x,6,17,0.7,0.3,0.7); } k(0x222222,30,6.4,40,37,0.04,0.04);
     return; }
-  if (i === 2 && ist){ k(0x3f4147,12,0.0,30,48,0.04,56); for (let x=6;x<=34;x+=4) k(0xffffff,x,0.022,50,0.15,0.01,7); B.sign('OTOPARK','#1d4ed8',2,3,30,Math.PI/2,7,1.4); return; }
+  if (i === 2 && ist){ k(0xf1f5f9,18,6,15,26,12,14,true); k(0xdc2626,18,12.2,15,26.4,0.4,14.4);
+    for (const y of [4.6,7.4,10.2]) for (let x=8;x<=28;x+=4) k(0x334e68,x,y,22.05,2.2,1.6,0.1);
+    k(0x1e3a5f,18,1.4,22.1,5,2.8,0.1); k(0xdc2626,18,3.3,23.4,9,0.25,2.8); for (const x of [14,22]) k(0x94a3b8,x,1.6,24.5,0.25,3.2,0.25,true);
+    k(0xdc2626,9,10.2,22.12,0.7,2.4,0.1); k(0xdc2626,9,10.2,22.12,2.4,0.7,0.1); B.sign('DEVLET HASTANESİ','#b91c1c',18,11.4,22.3,0,12,1.5); k(0x3f4147,12,0.0,30,48,0.04,56); for (let x=6;x<=34;x+=4) k(0xffffff,x,0.022,50,0.15,0.01,7); B.sign('OTOPARK','#1d4ed8',2,3,30,Math.PI/2,7,1.4); return; }
   [10,50].forEach((x,a) => { for (let n=0;n<3;n++){ const v = Math.abs(i*7+j*3+n*5+a*2) % 6, h = 11 + (v*3+n*2)%7, z = 20+n*15;
     B.add(BOX,cephe()[v],x,h/2,z,12,h,13.6); B.solid(x,z,12,13.6);
     k(0x8a4b36,x,h+0.2,z,12.6,0.4,14.2); k(0x374151,x-2,h+1.1,z-2,2,1.4,2); k(0xd1d5db,x+3,h+0.9,z+3,1.1,1.1,0.15);
     for (const y of [3.2,6.4]) for (const yan of [-1,1]){ k(0x57534e,x+yan*6.4,y,z,0.8,0.15,5); for (let d=-2.4;d<=2.4;d+=0.8) k(0x1c1917,x+yan*6.75,y+0.5,z+d,0.05,0.9,0.05); k(0x1c1917,x+yan*6.75,y+0.95,z,0.06,0.06,5); }
     for (const yan of [-1,1]){ k([0xb91c1c,0x15803d,0x1d4ed8][v%3],x+yan*6.6,2.7,z,1.3,0.12,9); k(0xe5e7eb,x+yan*6.2,8.4,z+5,0.35,0.6,0.9); k(0x78350f,x+yan*6.7,0.45,z-4,0.9,0.7,0.9); } } });
 }
-if (MAPID === 'otoban') setTimeout(() => { rider.position.set(145,0,170); bike.position.set(148,0,170); }, 1500);
+if (MAPID === 'otoban') setTimeout(() => { rider.position.set(138,0,147); bike.position.set(141.5,0,148); }, 1500);
 if (MAPID === 'yalova') setTimeout(() => { rider.position.set(122,0,4); bike.position.set(125,0,2); }, 1500);
 // ---------- İstanbul harita sonu bariyeri ----------
 if (!MAP){
@@ -5519,9 +5527,13 @@ setInterval(() => {
   bar.style.cssText = 'position:fixed;top:max(6px,env(safe-area-inset-top));left:90px;width:130px;height:10px;background:#0009;border-radius:6px;z-index:30;overflow:hidden;pointer-events:none';
   ic.style.cssText = 'height:100%;width:100%;background:#22c55e'; bar.append(ic); document.body.append(bar);
   const ciz = () => { ic.style.width = can+'%'; ic.style.background = can > 50 ? '#22c55e' : can > 25 ? '#f59e0b' : '#ef4444'; };
-  window.hasarAl = v => { if (oldu) return; can = Math.max(0, v > 30 ? 0 : can - v*1.6); ciz(); if (can) return; oldu = true; saveG();
-    const d = document.createElement('div'); d.textContent = 'Öldün. İlk doğduğun yerde başlıyorsun.'; d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#450a0ae6;color:#fff;font:bold 20px system-ui;z-index:99998'; document.body.append(d); setTimeout(() => location.reload(), 3000); };
-  setInterval(() => { if (!oldu && can < 100){ can = Math.min(100, can+1); ciz(); } }, 3000);
+  let koruma = 0;
+  window.hasarAl = v => { const now = performance.now(); if (oldu || now < koruma) return; koruma = now + 3000; can = Math.max(0, v > 55 ? 0 : can - Math.min(28, Math.max(4, (v-8)*1.1))); ciz(); if (can) return; oldu = true; saveG();
+    const d = document.createElement('div'); d.textContent = 'Bayıldın. Hastaneye götürülüyorsun.'; d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#450a0ae6;color:#fff;font:bold 20px system-ui;z-index:99998'; document.body.append(d);
+    const bekle = setInterval(() => { if (crash || !window.dogum) return; clearInterval(bekle);
+      if (riding || driving) $('mount').onclick(); rider.position.copy(window.dogum.r); bike.position.copy(window.dogum.b); speed = 0; bikeDown = false; can = 100; ciz(); oldu = false; d.remove(); msg('Taburcu oldun.'); }, 500); };
+  setTimeout(() => window.dogum = {r:rider.position.clone(), b:bike.position.clone()}, 3000);
+  setInterval(() => { if (!oldu && can < 100){ can = Math.min(100, can+3); ciz(); } }, 2000);
   const b = document.createElement('div'); b.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#000a;z-index:99990';
   b.innerHTML = '<div style="max-width:420px;margin:16px;padding:18px;background:#111827;color:#fff;border-radius:14px;font:16px system-ui;text-align:center">Eğer motor veya araba tersse panik yapma. <b>Ayarlar</b> içinden motorun veya arabanın yönünü değiştirebilirsin.<br><br><button style="padding:10px 30px;font:bold 16px system-ui;border-radius:10px">Tamam</button></div>';
   b.querySelector('button').onclick = () => b.remove(); document.body.append(b);
@@ -5581,6 +5593,19 @@ if (MAPID !== 'istanbul'){
   setInterval(() => { for (const b of document.querySelectorAll('button')) if (b.textContent === 'İş al' || b.textContent === 'İçeri gir') b.style.display = 'none'; }, 250);
 }
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
+
+// ===== KTM TFT ekranı =====
+{ let mat = null, g, tex;
+  const ciz_ = () => { const v = riding ? Math.abs(speed) : 0, { g:vites, rev } = gearOf(v, window.topSpeed || 64), dev = riding ? rev : 0;
+    g.fillStyle = '#05070a'; g.fillRect(0,0,512,320);
+    for (let k=0;k<30;k++){ g.fillStyle = k < dev*30 ? (k > 24 ? '#ef4444' : '#ff6600') : '#2a2f36'; g.fillRect(14+k*16.2, 16, 12, 34+k*1.4); }
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 150px system-ui'; g.fillText(Math.round(v*3.6), 215, 240);
+    g.font = 'bold 30px system-ui'; g.fillStyle = '#9ca3af'; g.fillText('km/h', 215, 285);
+    g.fillStyle = '#ff6600'; g.fillRect(390,130,104,130); g.fillStyle = '#000'; g.font = 'bold 100px system-ui'; g.fillText(v < 0.6 ? 'N' : vites+1, 442, 231); tex.needsUpdate = true; };
+  window.ktmMat = () => { if (!mat){ const cv = document.createElement('canvas'); cv.width = 512; cv.height = 320; g = cv.getContext('2d'); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.anisotropy = 8;
+      mat = new THREE.MeshBasicMaterial({map:tex, fog:false, toneMapped:false, side:THREE.DoubleSide}); } ciz_(); return mat; };
+  setInterval(() => { if (mat && riding && window.bikeKey === 'Ktm') ciz_(); }, 80);
+}
 
 // FPS: gölge kapalı, çözünürlük düşük
 setTimeout(() => { renderer.shadowMap.enabled = sun.castShadow = false; renderer.setPixelRatio(Math.min(devicePixelRatio, 0.85)); resize(); window.FOG = 130; }, 1500);
